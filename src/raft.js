@@ -136,8 +136,8 @@ export class Raft {
     const logo = crateTexture(true);
     const m = (map) => new THREE.MeshStandardMaterial({ map, roughness: 0.85, emissive: '#3b7fd0', emissiveIntensity: 0 });
     this.crateMats = [m(logo), m(plain), m(logo), m(plain), m(logo), m(plain)];
-    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.4, 0.44), this.crateMats);
-    crate.position.set(-0.85, LOG_R + 0.24, 0.38);
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.26), this.crateMats);
+    crate.position.set(-0.9, LOG_R + 0.15, 0.42);
     crate.rotation.y = -0.2;
     this.root.add(crate);
     this.crate = crate;
@@ -156,20 +156,58 @@ export class Raft {
     coil.position.set(0.95, LOG_R + 0.06, -0.35);
     this.root.add(coil);
 
-    // Lantern hanging from the mast; glows at night.
+    // Oil (hurricane) lantern standing on the deck; lit at night.
     const lantern = new THREE.Group();
-    const frame = new THREE.MeshStandardMaterial({ color: '#2a2a2a', roughness: 0.6, metalness: 0.6 });
-    this.glassMat = new THREE.MeshStandardMaterial({ color: '#ffcc80', emissive: '#ff9a3c', emissiveIntensity: 0, transparent: true, opacity: 0.85 });
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.13, 10), this.glassMat);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.06, 10), frame);
-    cap.position.y = 0.095;
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 10), frame);
-    base.position.y = -0.075;
-    lantern.add(glass, cap, base);
-    lantern.position.set(MAST_X + 0.12, LOG_R + 1.05, 0.06);
+    const tin = new THREE.MeshStandardMaterial({ color: '#7a1f1a', roughness: 0.45, metalness: 0.5 });
+    const brass = new THREE.MeshStandardMaterial({ color: '#b8893a', roughness: 0.35, metalness: 0.85 });
+    const wire = new THREE.MeshStandardMaterial({ color: '#3a3330', roughness: 0.5, metalness: 0.7 });
+    // Fuel fount
+    const fount = new THREE.Mesh(new THREE.LatheGeometry(
+      [[0, 0], [0.09, 0], [0.1, 0.03], [0.095, 0.07], [0.05, 0.09], [0, 0.09]].map(([r, y]) => new THREE.Vector2(r, y)), 16), tin);
+    // Glass globe
+    this.glassMat = new THREE.MeshPhysicalMaterial({
+      color: '#fff1d6', emissive: '#ff9a3c', emissiveIntensity: 0, roughness: 0.08,
+      transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false,
+    });
+    const globe = new THREE.Mesh(new THREE.LatheGeometry(
+      [[0.035, 0], [0.07, 0.04], [0.078, 0.1], [0.065, 0.16], [0.035, 0.19]].map(([r, y]) => new THREE.Vector2(r, y)), 18), this.glassMat);
+    globe.position.y = 0.09;
+    // Flame
+    this.flameMat = new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0 });
+    this.flame = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), this.flameMat);
+    this.flame.scale.set(1, 2.2, 1);
+    this.flame.position.y = 0.16;
+    const burner = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.03, 10), brass);
+    burner.position.y = 0.11;
+    // Top cap, chimney and bail handle
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.04, 14), tin);
+    cap.position.y = 0.3;
+    const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.05, 10), tin);
+    chimney.position.y = 0.345;
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.006, 6, 20, Math.PI), wire);
+    handle.position.y = 0.32;
+    // Side tubes and a wire guard around the globe
+    for (const sx of [-1, 1]) {
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.24, 6), tin);
+      tube.position.set(sx * 0.095, 0.19, 0);
+      lantern.add(tube);
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.19, 4), wire);
+      bar.position.set(Math.cos(a) * 0.083, 0.185, Math.sin(a) * 0.083);
+      lantern.add(bar);
+    }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.005, 6, 20), wire);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.19;
+    lantern.add(fount, globe, burner, this.flame, cap, chimney, handle, ring);
+    lantern.scale.setScalar(1.25);
+    lantern.position.set(-0.45, LOG_R + 0.02, -0.3);
+    lantern.rotation.y = 0.4;
     this.root.add(lantern);
     this.lanternLight = new THREE.PointLight('#ffa040', 0, 9, 1.6);
-    this.lanternLight.position.copy(lantern.position);
+    this.lanternLight.position.set(-0.45, LOG_R + 0.22, -0.3);
     this.root.add(this.lanternLight);
   }
 
@@ -254,7 +292,9 @@ export class Raft {
     // Lantern
     const flicker = 0.85 + Math.sin(t * 13) * 0.06 + Math.sin(t * 7.3) * 0.05 + Math.random() * 0.04;
     this.lanternLight.intensity = 3.2 * env.night * flicker;
-    this.glassMat.emissiveIntensity = 0.2 + 2.6 * env.night * flicker;
+    this.glassMat.emissiveIntensity = 0.05 + 1.6 * env.night * flicker;
+    this.flameMat.opacity = Math.min(1, 0.15 + env.night * 1.2);
+    this.flame.scale.set(1, 2.2 * flicker, 1);
 
     const glow = this.crateHover ? 0.35 + Math.sin(t * 6) * 0.1 : 0;
     for (const m of this.crateMats) m.emissiveIntensity += (glow - m.emissiveIntensity) * Math.min(dt * 8, 1);
