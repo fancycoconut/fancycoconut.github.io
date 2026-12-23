@@ -6,6 +6,7 @@ import { createWater } from './water.js';
 import { DayCycle } from './daycycle.js';
 import { Splash } from './splash.js';
 import { Raft } from './raft.js';
+import { HullFoam } from './hullFoam.js';
 import { Clickables } from './interaction.js';
 import { VisitorDirector } from './visitors/director.js';
 import { SeaState } from './seaState.js';
@@ -61,6 +62,7 @@ const viewHalfWidth = (z) => Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) 
 const ctx = { scene, camera, renderer, splash, clickables, config: CONFIG, viewHalfWidth };
 
 const raft = new Raft(ctx);
+const hullFoam = new HullFoam(water.uniforms, raft);
 const rain = new Rain(scene, shared);
 const lightning = new Lightning(scene, shared);
 const mist = new Mist(scene, shared);
@@ -142,7 +144,9 @@ renderer.setAnimationLoop(() => {
   water.uniforms.uStreak.value = storminess;
   lightning.update(dt, weather.current.lightning);
 
+  splash.wind.copy(windDir).multiplyScalar(0.4 + (weather.windNow ?? 1) * 0.5);
   raft.update(dt, env);
+  hullFoam.update(dt);
   rain.update(dt, weather.current.rain, weather.windNow, windDir, raft, splash);
   mist.update(dt, { fog: weather.fogNow, rain: weather.current.rain, windDir, wind: weather.windNow, drift: CONFIG.drift, raft });
   // Fog banks move with the wind over the water (the water itself scrolls by uDrift).

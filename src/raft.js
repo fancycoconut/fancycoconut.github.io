@@ -9,13 +9,22 @@ const WIDTH = LOGS * LOG_R * 2;
 const MAST_X = 0.25;
 
 // Log centres float this far above the mean water surface (logs have radius LOG_R).
-const FLOAT_HEIGHT = 0.04;
+const FLOAT_HEIGHT = 0.01;
 // How far water may rise above a log centre before the hull is pushed up.
 const MAX_SUBMERGE = 0.07;
 const SAMPLE_GRID = [];
 for (const v of [-1, 0, 1]) for (const u of [-1, -0.5, 0, 0.5, 1]) SAMPLE_GRID.push([u, v]);
-// Indices of the four corners in SAMPLE_GRID: (-1,-1) (1,-1) (-1,1) (1,1).
-const CORNER_IDX = [0, 4, 10, 14];
+// The hull's sides: SAMPLE_GRID indices along each, its outward direction and half length.
+const SIDES = [
+  { idx: [0, 5, 10], out: [-1, 0], half: WIDTH / 2 },
+  { idx: [4, 9, 14], out: [1, 0], half: WIDTH / 2 },
+  { idx: [0, 1, 2, 3, 4], out: [0, -1], half: LENGTH / 2 },
+  { idx: [10, 11, 12, 13, 14], out: [0, 1], half: LENGTH / 2 },
+];
+// Closing speed (m/s) between water and hull that starts a splash, and the
+// extra speed on top of that which makes a full-strength one.
+const IMPACT_MIN = 0.45;
+const IMPACT_RANGE = 0.75;
 
 export class Raft {
   constructor(ctx) {
@@ -29,8 +38,13 @@ export class Raft {
     this.roll = 0; this.vroll = 0;
     this.baseYaw = 0.32;
     this.time = 0;
-    this.prevRel = [0, 0, 0, 0];
-    this.splashCooldown = [0, 0, 0, 0];
+    this.halfSize = new THREE.Vector2(LENGTH / 2, WIDTH / 2);
+    this.prevRel = SAMPLE_GRID.map(() => 0);
+    this.prevHeight = SAMPLE_GRID.map(() => 0);
+    this.sideCooldown = SIDES.map(() => 1);
+    this.sidePeak = SIDES.map(() => 0);
+    this.impacts = []; // waves that struck the hull this frame: { x, z, strength }
+    this.surge = 0; // 0..1, how hard the water is working against the hull
 
     this.buildLogs();
     this.buildMast();
@@ -233,7 +247,11 @@ export class Raft {
       const lz = v * hz;
       const wx = this.root.position.x + lx * cy + lz * sy;
       const wz = this.root.position.z - lx * sy + lz * cy;
-      return [lx, lz, sampleWater(wx, wz).height];
+      const { height, normal } = sampleWater(wx, wz);
+      // Uphill slope of the water in raft space: a wave front rises towards where it comes from.
+      const ux = -normal.x / normal.y;
+      const uz = -normal.z / normal.y;
+      return [lx, lz, height, ux * cy - uz * sy, ux * sy + uz * cy];
     });
     // Least-squares plane through the samples gives height, pitch and roll.
     let sumH = 0, sumHx = 0, sumHz = 0, sumXX = 0, sumZZ = 0;
@@ -264,28 +282,11 @@ export class Raft {
       this.vy = Math.max(this.vy, push / Math.max(dt, 1e-3) * 0.5);
     }
 
-    const h = CORNER_IDX.map((i) => samples[i][2]);
-    const corners = CORNER_IDX.map((i) => [samples[i][0], samples[i][1]]);
-
     this.root.position.y = this.y;
     this.root.rotation.z = this.pitch;
     this.root.rotation.x = this.roll;
 
-    // Splash when water climbs a corner quickly.
-    for (let i = 0; i < 4; i++) {
-      const [lx, lz] = corners[i];
-      const cornerY = this.y + Math.sin(this.pitch) * lx - Math.sin(this.roll) * lz;
-      const rel = h[i] - cornerY;
-      const rise = (rel - this.prevRel[i]) / Math.max(dt, 1e-3);
-      this.prevRel[i] = rel;
-      this.splashCooldown[i] -= dt;
-      if (rel > 0.05 && rise > 0.35 && this.splashCooldown[i] <= 0) {
-        const wx = this.root.position.x + lx * 1.1 * cy + lz * 1.1 * sy;
-        const wz = this.root.position.z - lx * 1.1 * sy + lz * 1.1 * cy;
-        this.ctx.splash.emit(wx, h[i], wz, 14 + Math.floor(rise * 18), 1.6 + rise * 1.2, 1.2);
-        this.splashCooldown[i] = 0.6;
-      }
-    }
+    this.strikeHull(dt, samples, cy, sy);
 
     this.updateSail(t);
 
@@ -298,6 +299,54 @@ export class Raft {
 
     const glow = this.crateHover ? 0.35 + Math.sin(t * 6) * 0.1 : 0;
     for (const m of this.crateMats) m.emissiveIntensity += (glow - m.emissiveIntensity) * Math.min(dt * 8, 1);
+  }
+
+  // Find waves running into the sides of the hull and throw up spray there.
+  strikeHull(dt, samples, cy, sy) {
+    this.impacts.length = 0;
+    const closing = samples.map(([lx, lz, wh], i) => {
+      const rel = wh - (this.y + Math.sin(this.pitch) * lx - Math.sin(this.roll) * lz);
+      const rise = (rel - this.prevRel[i]) / Math.max(dt, 1e-3);
+      this.prevRel[i] = rel;
+      return rise;
+    });
+    const lift = samples.map(([, , wh], i) => (wh - this.prevHeight[i]) / Math.max(dt, 1e-3));
+    samples.forEach(([, , wh], i) => { this.prevHeight[i] = wh; });
+    let peak = 0;
+    SIDES.forEach(({ idx, out, half }, s) => {
+      this.sideCooldown[s] -= dt;
+      let speed = 0;
+      let at = idx[0];
+      for (const i of idx) {
+        const facing = samples[i][3] * out[0] + samples[i][4] * out[1];
+        const v = closing[i] + Math.max(facing, 0) * 1.5;
+        if (facing > 0 && v > speed) { speed = v; at = i; }
+      }
+      peak = Math.max(peak, speed);
+      if (this.sideCooldown[s] > 0) return;
+      // Wait for the hit to pass its peak, so the splash matches its full force.
+      const top = this.sidePeak[s];
+      if (speed > top) this.sidePeak[s] = speed;
+      if (top < IMPACT_MIN || speed > top * 0.92) return;
+      this.sidePeak[s] = 0;
+      const strength = Math.min((top - IMPACT_MIN) / IMPACT_RANGE, 1) ** 0.8;
+      this.sideCooldown[s] = 1.4 + Math.random() * 1.6;
+
+      const [lx, lz, height] = samples[at];
+      const px = this.root.position.x + lx * cy + lz * sy;
+      const pz = this.root.position.z - lx * sy + lz * cy;
+      const nx = out[0] * cy + out[1] * sy;
+      const nz = -out[0] * sy + out[1] * cy;
+      this.ctx.splash.surge({
+        x: px + nx * 0.08, y: height, z: pz + nz * 0.08, nx, nz, strength,
+        lift: THREE.MathUtils.clamp(lift[at], 0, 3),
+        width: half * (0.35 + 0.5 * strength),
+      });
+      this.impacts.push({ x: px + nx * 0.25, z: pz + nz * 0.25, strength });
+    });
+    // Rises at once when a wave hits, drains away slowly.
+    const goal = Math.min(peak / (IMPACT_MIN + IMPACT_RANGE), 1);
+    this.surge += (goal - this.surge) * Math.min(dt * (goal > this.surge ? 9 : 0.9), 1);
   }
 
   updateSail(t) {
