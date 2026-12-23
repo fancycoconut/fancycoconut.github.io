@@ -6,6 +6,9 @@
 //   ?landmarks=5  seconds until the first landmark (island, ship...) and between them
 //   ?landmark=iceberg  always pick this landmark (island, iceberg, garbage, cruise, tanker)
 //   ?weather=rain force a weather (clear, fair, breezy, overcast, fog, rain, storm)
+//   ?guests=5     seconds until the first special guest (gull, mermaid, tiger) and between them
+//   ?guest=tiger  always pick this guest (gull, mermaid, tiger)
+//   ?closeup      start with the close-up camera on the raft (cheat key Shift+Alt+F)
 //   ?sea=choppy   force a sea state (glassy, calm, normal, choppy, rough, storm, shallow)
 export const CONFIG = {
   dayLengthSeconds: 300,
@@ -38,6 +41,13 @@ export const CONFIG = {
     gapDays: [25, 35],
     distance: [110, 220],   // metres from the camera
     crossSeconds: [100, 180],
+  },
+
+  // Special guests that come aboard the raft (src/guests/): a gull that lands on the crate,
+  // a mermaid who sits on the edge, a tiger. Rarer than landmarks; the gull is the least rare.
+  guests: {
+    firstDelayDays: [40, 80],
+    gapDays: [50, 90],
   },
 
   maxPixelRatio: 2,

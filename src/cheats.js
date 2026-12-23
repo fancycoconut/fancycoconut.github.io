@@ -1,6 +1,7 @@
 import { SEA_NAMES } from './seaState.js';
 import { WEATHER_NAMES } from './weather.js';
 import { LANDMARK_NAMES } from './landmarks.js';
+import { GUEST_NAMES } from './guests/index.js';
 
 // Owner-only test keys. Hold Shift + Alt (Option on Mac), then:
 //   1-7            force sea state (glassy, calm, normal, choppy, rough, storm, shallow)
@@ -10,11 +11,15 @@ import { LANDMARK_NAMES } from './landmarks.js';
 //   L              lightning strike now
 //   Z X C V B      bring in a landmark now (island, iceberg, garbage, cruise, tanker)
 //   M              send the current landmark away
+//   G J K          bring a guest aboard now (gull, mermaid, tiger)
+//   H              send the current guest away
+//   F              close-up camera on the raft (press again to go back)
 // Uses event.code because Option changes event.key on Mac.
 const WEATHER_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU'];
 const LANDMARK_KEYS = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB'];
+const GUEST_KEYS = ['KeyG', 'KeyJ', 'KeyK'];
 
-export function installCheats({ sea, weather, lightning, landmarks, env }) {
+export function installCheats({ sea, weather, lightning, landmarks, guests, view, env }) {
   const toast = document.createElement('div');
   toast.id = 'cheat-toast';
   toast.setAttribute('aria-hidden', 'true');
@@ -32,6 +37,7 @@ export function installCheats({ sea, weather, lightning, landmarks, env }) {
     const digit = /^Digit(\d)$/.exec(e.code)?.[1];
     const w = WEATHER_KEYS.indexOf(e.code);
     const lm = LANDMARK_KEYS.indexOf(e.code);
+    const gu = GUEST_KEYS.indexOf(e.code);
     if (digit === '0') {
       sea.force(null);
       show(`Sea: automatic (${sea.target})`);
@@ -50,6 +56,15 @@ export function installCheats({ sea, weather, lightning, landmarks, env }) {
     } else if (e.code === 'KeyM') {
       landmarks.clear();
       show('Landmark: cleared');
+    } else if (gu >= 0) {
+      guests.summon(GUEST_NAMES[gu], env());
+      show(`Guest: ${GUEST_NAMES[gu]}`);
+    } else if (e.code === 'KeyF') {
+      view.close = !view.close;
+      show(view.close ? 'Camera: close-up' : 'Camera: normal');
+    } else if (e.code === 'KeyH') {
+      guests.clear();
+      show('Guest: gone');
     } else if (e.code === 'KeyP') {
       weather.force(null);
       show(`Weather: automatic (${weather.name})`);

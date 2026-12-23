@@ -15,6 +15,7 @@ import { Rain } from './rain.js';
 import { Lightning } from './lightning.js';
 import { Mist } from './mist.js';
 import { Landmarks } from './landmarks.js';
+import { Guests } from './guests/index.js';
 import { installCheats } from './cheats.js';
 
 const params = new URLSearchParams(location.search);
@@ -24,6 +25,7 @@ const speed = num('speed', 1);
 let timeOfDay = num('t', CONFIG.startTimeOfDay);
 const visitorOverride = num('visitors', 0);
 const landmarkOverride = num('landmarks', 0);
+const guestOverride = num('guests', 0);
 const sea = new SeaState(params.get('sea'));
 
 const canvas = document.getElementById('scene');
@@ -56,7 +58,7 @@ const splash = new Splash(scene);
 const clickables = new Clickables(camera, canvas, document.getElementById('tooltip'), document.getElementById('sr-links'));
 
 const viewHalfWidth = (z) => Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * Math.abs(z);
-const ctx = { scene, camera, splash, clickables, config: CONFIG, viewHalfWidth };
+const ctx = { scene, camera, renderer, splash, clickables, config: CONFIG, viewHalfWidth };
 
 const raft = new Raft(ctx);
 const rain = new Rain(scene, shared);
@@ -66,7 +68,10 @@ const windDir = water.uniforms.uWindDir.value;
 let sprayTimer = 0;
 const director = new VisitorDirector(ctx, CONFIG.visitors, visitorOverride);
 const landmarks = new Landmarks(ctx, CONFIG.landmarks, dayLength, landmarkOverride, params.get('landmark'));
-installCheats({ sea, weather, lightning, landmarks, env: () => env });
+const guests = new Guests(ctx, raft, CONFIG.guests, dayLength, guestOverride, params.get('guest'));
+// Cheat view: a close-up on the raft, to see guests in detail.
+const view = { close: params.has('closeup') };
+installCheats({ sea, weather, lightning, landmarks, guests, view, env: () => env });
 
 const PITCH = Math.atan2(CAM_HEIGHT, 28); // camera looks down this much
 // Where the raft sits on screen, in normalised coordinates (-1..1, 0 = centre).
@@ -157,13 +162,20 @@ renderer.setAnimationLoop(() => {
   water.uniforms.uRain.value = weather.current.rain;
   director.update(dt, env);
   landmarks.update(dt, env);
+  guests.update(dt, env);
   splash.update(dt, shared.uCloudLight.value);
 
   // A gentle sway, as if the viewer is floating too.
   const t = waterState.time;
-  camera.position.y = CAM_HEIGHT + Math.sin(t * 0.35) * 0.06;
-  swayEuler.set(Math.sin(t * 0.27) * 0.004, 0, Math.sin(t * 0.21) * 0.006);
-  camera.quaternion.copy(baseQuat).multiply(sway.setFromEuler(swayEuler));
+  if (view.close) {
+    const r = raft.root.position;
+    camera.position.set(r.x + 0.9, r.y + 1.15 + Math.sin(t * 0.35) * 0.03, r.z + 2.6);
+    camera.lookAt(r.x + 0.25, r.y + 0.5, r.z + 0.4);
+  } else {
+    camera.position.set(0, CAM_HEIGHT + Math.sin(t * 0.35) * 0.06, 0);
+    swayEuler.set(Math.sin(t * 0.27) * 0.004, 0, Math.sin(t * 0.21) * 0.006);
+    camera.quaternion.copy(baseQuat).multiply(sway.setFromEuler(swayEuler));
+  }
 
   renderer.render(scene, camera);
 });
