@@ -3,6 +3,7 @@
 //   ?speed=20     time multiplier for the day/night cycle
 //   ?day=60       day length in seconds
 //   ?visitors=5   seconds until the first visitor (and between visitors)
+//   ?sea=choppy   force a sea state (glassy, calm, normal, choppy, rough, storm, shallow)
 export const CONFIG = {
   dayLengthSeconds: 300,
   startTimeOfDay: 0.12,

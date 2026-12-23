@@ -8,6 +8,9 @@ import { Splash } from './splash.js';
 import { Raft } from './raft.js';
 import { Clickables } from './interaction.js';
 import { VisitorDirector } from './visitors/director.js';
+import { SeaState } from './seaState.js';
+import { Reef } from './reef.js';
+import { installCheats } from './cheats.js';
 
 const params = new URLSearchParams(location.search);
 const num = (key, fallback) => (params.has(key) && !Number.isNaN(+params.get(key)) ? +params.get(key) : fallback);
@@ -15,6 +18,8 @@ const dayLength = num('day', CONFIG.dayLengthSeconds);
 const speed = num('speed', 1);
 let timeOfDay = num('t', CONFIG.startTimeOfDay);
 const visitorOverride = num('visitors', 0);
+const sea = new SeaState(params.get('sea'));
+installCheats({ sea });
 
 const canvas = document.getElementById('scene');
 let renderer;
@@ -39,6 +44,7 @@ const shared = createSharedUniforms(CONFIG);
 scene.add(createSky(shared));
 const water = createWater(shared, { segments: isSmall ? 260 : 400 });
 scene.add(water.mesh);
+const reef = new Reef(scene, shared, water.uniforms);
 const day = new DayCycle(scene, shared, water.uniforms);
 const splash = new Splash(scene);
 const clickables = new Clickables(camera, canvas, document.getElementById('tooltip'), document.getElementById('sr-links'));
@@ -97,6 +103,12 @@ renderer.setAnimationLoop(() => {
   waterState.drift.x += CONFIG.drift.x * dt;
   waterState.drift.y += CONFIG.drift.z * dt;
   shared.uTime.value = waterState.time;
+  sea.update(dt);
+  water.uniforms.uAmp.value = waterState.amplitude;
+  water.uniforms.uRipple.value = sea.current.ripple;
+  water.uniforms.uFoam.value = sea.current.foam;
+  water.uniforms.uClear.value = sea.current.shallow;
+  reef.update(sea.current.shallow);
   shared.uCloudOffset.value.x += CONFIG.cloudWind.x * dt;
   shared.uCloudOffset.value.y += CONFIG.cloudWind.z * dt;
 
