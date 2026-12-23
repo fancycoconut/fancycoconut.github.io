@@ -25,7 +25,6 @@ try {
   throw err;
 }
 const isSmall = Math.min(innerWidth, innerHeight) < 600;
-renderer.setPixelRatio(Math.min(devicePixelRatio, isSmall ? 1.5 : CONFIG.maxPixelRatio));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.95;
 
@@ -47,23 +46,42 @@ const clickables = new Clickables(camera, canvas, document.getElementById('toolt
 const viewHalfWidth = (z) => Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * Math.abs(z);
 const ctx = { scene, camera, splash, clickables, config: CONFIG, viewHalfWidth };
 
-const RAFT_Z = -12;
 const raft = new Raft(ctx);
 const director = new VisitorDirector(ctx, CONFIG.visitors, visitorOverride);
 
+const PITCH = Math.atan2(CAM_HEIGHT, 28); // camera looks down this much
+// Where the raft sits on screen, in normalised coordinates (-1..1, 0 = centre).
+const RAFT_SCREEN = { x: -0.5, y: -0.5, portraitX: -0.25, portraitY: -0.45 };
+
 function resize() {
-  const w = innerWidth;
-  const h = innerHeight;
+  const w = Math.max(1, canvas.clientWidth);
+  const h = Math.max(1, canvas.clientHeight);
+  const small = Math.min(w, h) < 600;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : CONFIG.maxPixelRatio));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  // Keep the horizon in a similar place on tall screens by widening the view.
+  // Widen the view on tall screens so the horizon stays in a similar place.
   camera.fov = camera.aspect < 1 ? 62 : 50;
   camera.updateProjectionMatrix();
   splash.setViewport(h * renderer.getPixelRatio(), camera.fov);
-  // Bottom-left of the screen.
-  raft.place(-viewHalfWidth(RAFT_Z) * (camera.aspect < 1 ? 0.25 : 0.5), RAFT_Z);
+
+  // Keep the raft bottom-left whatever the window shape: find the water
+  // distance that lands at the target screen height, then the matching x.
+  const portrait = camera.aspect < 1;
+  const sy = portrait ? RAFT_SCREEN.portraitY : RAFT_SCREEN.y;
+  const sx = portrait ? RAFT_SCREEN.portraitX : RAFT_SCREEN.x;
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const below = PITCH + Math.atan(-sy * tanHalf);
+  const z = -THREE.MathUtils.clamp(CAM_HEIGHT / Math.tan(below), 7, 22);
+  raft.place(sx * viewHalfWidth(z), z);
 }
-addEventListener('resize', resize);
+// ResizeObserver catches every size change (window resize, phone address bar,
+// rotation); matchMedia catches moving to a screen with a different pixel density.
+new ResizeObserver(resize).observe(canvas);
+function watchDpr() {
+  matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => { resize(); watchDpr(); }, { once: true });
+}
+watchDpr();
 resize();
 
 const clock = new THREE.Clock();
