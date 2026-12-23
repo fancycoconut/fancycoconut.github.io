@@ -54,12 +54,12 @@ A weather director, like the visitors director, owns the current weather and set
 
 ### Rarity
 
-- Holds are long (about 4–10 minutes) with about 30 s blends.
-- Next weather is drawn from weighted transitions that heavily favour fair, clear and calm: roughly fair 45%, clear 20%, overcast 12%, breezy 10%, fog 7%, rain 5%, storm ~1%.
-- Bad weather only escalates step by step (fair → overcast → rain → storm) and always falls back to fair afterwards; a storm can't follow straight from clear.
-- Storm needs rain to be the current weather and has a low roll; expected about once an hour or less.
-- Fog is more likely around dawn.
-- Visitors check the weather: gulls skip storms, dolphins prefer calm.
+- Holds are long (2–10 minutes depending on the weather) with about 30 s blends.
+- Transitions (`NEXT` in `src/weather.js`) heavily favour fair and clear. Bad weather only escalates step by step (fair → overcast → rain → storm) and falls back to fair, overcast or breezy; a storm only grows out of rain and always settles back to rain.
+- Simulated over 2000 hours: fair 44%, clear 21%, overcast 10%, breezy 10%, rain 7%, fog 5%, **storm 1.8%: about one storm every 3 hours**, lasting 2–4 minutes.
+- Fog is three times as likely around dawn.
+- Visitors check the weather: gulls stay away in rain, fog and storms; dolphins and flying fish skip storms.
+- Weather also greys and darkens the sky, sun and water (gloom), drives cloud cover and cloud speed, and fog closes the horizon in on everything.
 
 ## Cheats
 
@@ -69,14 +69,14 @@ Hold **Shift + Alt** (Shift + Option on Mac):
 |---|---|
 | 1–7 | Sea: glassy, calm, normal, choppy, rough, storm, shallow |
 | 0 | Sea back to automatic |
-| Q W E R T Y U | Weather: clear, fair, breezy, overcast, fog, rain, storm (step 2) |
-| P | Weather back to automatic (step 2) |
+| Q W E R T Y U | Weather: clear, fair, breezy, overcast, fog, rain, storm |
+| P | Weather back to automatic |
 
-A small on-screen label shows what was forced. URL params do the same: `?sea=choppy`, `?weather=storm` (step 2).
+A small on-screen label shows what was forced. URL params do the same: `?sea=choppy`, `?weather=storm`. A forced sea state wins over the weather's choice until 0 hands it back.
 
 ## Steps
 
-1. **Sea states**: presets, blending, wind drift, wave groups, sea cheats and `?sea=`. Until weather exists, the sea wanders on its own between glassy, calm, normal, choppy and shallow (mostly normal and calm).
-2. **Weather director**: drives sea state, clouds, fog; weather cheats and `?weather=`.
+1. **Sea states** ✅: presets, blending, wind drift, wave groups, sea cheats and `?sea=`. Shallow added as a seventh state.
+2. **Weather director** ✅: drives sea state, clouds, gloom, fog; weather cheats and `?weather=`. Rain and lightning amounts are already blended, ready for steps 3–4.
 3. **Rain**: particles and rain rings on the water.
 4. **Storm**: lightning, gusts, heavy foam.

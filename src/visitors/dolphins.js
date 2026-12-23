@@ -112,6 +112,6 @@ class Pod {
 export default {
   id: 'dolphins',
   weight: 1.4,
-  canAppear: () => true,
+  canAppear: (env) => env.weather !== 'storm',
   create: (ctx) => new Pod(ctx),
 };

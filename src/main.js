@@ -10,6 +10,7 @@ import { Clickables } from './interaction.js';
 import { VisitorDirector } from './visitors/director.js';
 import { SeaState } from './seaState.js';
 import { Reef } from './reef.js';
+import { Weather } from './weather.js';
 import { installCheats } from './cheats.js';
 
 const params = new URLSearchParams(location.search);
@@ -19,7 +20,6 @@ const speed = num('speed', 1);
 let timeOfDay = num('t', CONFIG.startTimeOfDay);
 const visitorOverride = num('visitors', 0);
 const sea = new SeaState(params.get('sea'));
-installCheats({ sea });
 
 const canvas = document.getElementById('scene');
 let renderer;
@@ -46,6 +46,8 @@ const water = createWater(shared, { segments: isSmall ? 260 : 400 });
 scene.add(water.mesh);
 const reef = new Reef(scene, shared, water.uniforms);
 const day = new DayCycle(scene, shared, water.uniforms);
+const weather = new Weather({ sea, shared, water: water.uniforms, initial: params.get('weather') });
+installCheats({ sea, weather });
 const splash = new Splash(scene);
 const clickables = new Clickables(camera, canvas, document.getElementById('tooltip'), document.getElementById('sr-links'));
 
@@ -91,7 +93,7 @@ watchDpr();
 resize();
 
 const clock = new THREE.Clock();
-const env = { sunElevation: 0, night: 0 };
+const env = { sunElevation: 0, night: 0, rising: false, weather: weather.name };
 const sway = new THREE.Quaternion();
 const swayEuler = new THREE.Euler();
 
@@ -103,18 +105,22 @@ renderer.setAnimationLoop(() => {
   waterState.drift.x += CONFIG.drift.x * dt;
   waterState.drift.y += CONFIG.drift.z * dt;
   shared.uTime.value = waterState.time;
+  shared.uCloudOffset.value.x += CONFIG.cloudWind.x * weather.current.wind * dt;
+  shared.uCloudOffset.value.y += CONFIG.cloudWind.z * weather.current.wind * dt;
+
+  day.update(timeOfDay);
+  env.sunElevation = day.sunElevation;
+  env.night = day.night;
+  env.rising = timeOfDay > 0.92 || timeOfDay < 0.15;
+  weather.update(dt, env);
+  weather.apply(day, scene);
+  env.weather = weather.name;
   sea.update(dt);
   water.uniforms.uAmp.value = waterState.amplitude;
   water.uniforms.uRipple.value = sea.current.ripple;
   water.uniforms.uFoam.value = sea.current.foam;
   water.uniforms.uClear.value = sea.current.shallow;
   reef.update(sea.current.shallow);
-  shared.uCloudOffset.value.x += CONFIG.cloudWind.x * dt;
-  shared.uCloudOffset.value.y += CONFIG.cloudWind.z * dt;
-
-  day.update(timeOfDay);
-  env.sunElevation = day.sunElevation;
-  env.night = day.night;
 
   raft.update(dt, env);
   director.update(dt, env);

@@ -147,7 +147,7 @@ void main() {
   col = mix(col, uCloudLight * 0.9, clamp(foam * 0.55 * uFoam, 0.0, 0.9));
 
   // Haze toward the horizon so the water meets the sky.
-  col = mix(col, uHorizon, pow(smoothstep(60.0, 1100.0, vDist), 0.8) * 0.9);
+  col = mix(col, uHorizon, pow(smoothstep(mix(60.0, 4.0, uFog), mix(1100.0, 140.0, uFog), vDist), 0.8) * mix(0.9, 1.0, uFog));
 
   gl_FragColor = vec4(col, 1.0 - clear * (1.0 - fresnel) * 0.86 * (1.0 - foam * 0.5));
   #include <tonemapping_fragment>

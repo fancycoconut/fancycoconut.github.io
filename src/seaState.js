@@ -15,47 +15,37 @@ export const SEA_STATES = {
 };
 export const SEA_NAMES = Object.keys(SEA_STATES);
 
-// Until the weather system drives it, the sea wanders between gentle states.
-const AUTO_WEIGHTS = { glassy: 0.1, calm: 0.3, normal: 0.42, choppy: 0.12, shallow: 0.06 };
-const AUTO_HOLD = [180, 480]; // seconds
-const BLEND_TIME = 9; // time constant; a change is mostly done after ~25 s
 const FORCED_BLEND_TIME = 2.5;
-
-const between = ([a, b]) => a + Math.random() * (b - a);
-function pick(weights, avoid) {
-  const entries = Object.entries(weights).filter(([k]) => k !== avoid);
-  let r = Math.random() * entries.reduce((s, [, w]) => s + w, 0);
-  for (const [k, w] of entries) if ((r -= w) <= 0) return k;
-  return entries[0][0];
-}
 
 export class SeaState {
   constructor(initial) {
     this.forced = SEA_STATES[initial] ? initial : null;
     this.target = this.forced ?? 'normal';
     this.current = { ...SEA_STATES[this.target], windAngle: 0 };
-    this.hold = between(AUTO_HOLD);
-    this.tau = BLEND_TIME;
+    this.tau = FORCED_BLEND_TIME;
   }
 
-  // name: a SEA_STATES key to force, or null to go back to automatic.
+  // The weather asks for a sea state; ignored while one is forced.
+  drive(name, tau) {
+    this.driven = name;
+    if (this.forced) return;
+    this.target = name;
+    this.tau = tau;
+  }
+
+  // name: a SEA_STATES key to force, or null to hand back to the weather.
   force(name) {
     this.forced = name;
-    if (name) {
-      this.target = name;
-      this.tau = FORCED_BLEND_TIME;
-    } else {
-      this.hold = between(AUTO_HOLD);
-      this.tau = BLEND_TIME;
-    }
+    this.target = name ?? this.driven ?? 'normal';
+    this.tau = FORCED_BLEND_TIME;
+  }
+
+  // Jump straight to the target (first frame).
+  snap() {
+    Object.assign(this.current, SEA_STATES[this.target]);
   }
 
   update(dt) {
-    if (!this.forced && (this.hold -= dt) <= 0) {
-      this.target = pick(AUTO_WEIGHTS, this.target);
-      this.hold = between(AUTO_HOLD);
-      this.tau = BLEND_TIME;
-    }
     const goal = SEA_STATES[this.target];
     const k = 1 - Math.exp(-dt / this.tau);
     for (const key in goal) this.current[key] += (goal[key] - this.current[key]) * k;

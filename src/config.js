@@ -3,6 +3,7 @@
 //   ?speed=20     time multiplier for the day/night cycle
 //   ?day=60       day length in seconds
 //   ?visitors=5   seconds until the first visitor (and between visitors)
+//   ?weather=rain force a weather (clear, fair, breezy, overcast, fog, rain, storm)
 //   ?sea=choppy   force a sea state (glassy, calm, normal, choppy, rough, storm, shallow)
 export const CONFIG = {
   dayLengthSeconds: 300,
@@ -18,7 +19,7 @@ export const CONFIG = {
   // How fast the raft drifts across the water (m/s). Water and floating things move the other way.
   drift: { x: 0.35, z: 0.06 },
 
-  cloudCover: 0.38,     // 0 clear, 1 overcast
+  cloudCover: 0.38,     // starting cloud cover; the weather takes over from here (src/weather.js)
   cloudWind: { x: 0.004, z: 0.0015 },
 
   // Visitors (bottles, gulls, dolphins, fish) are rare, like the real open ocean.

@@ -13,6 +13,7 @@ uniform vec3 uCloudLight;
 uniform vec3 uCloudDark;
 uniform float uCloudCover;
 uniform vec2 uCloudOffset;
+uniform float uFog;
 `;
 
 export const NOISE = /* glsl */ `
