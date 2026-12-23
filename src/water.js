@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SKY_UNIFORMS, NOISE, SKY_FUNCS } from './glsl.js';
 import { WAVE_COUNT, waveUniformValue, waterState } from './waves.js';
+import { MAX_FOAM_PATCHES } from './hullFoam.js';
 
 // A grid that is dense near the raft and sparse toward the horizon.
 function buildGrid(segments, radius) {
@@ -42,6 +43,7 @@ uniform vec2 uDrift;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vHeight;
+varying float vFold;
 varying float vDist;
 
 void main() {
@@ -51,6 +53,7 @@ void main() {
   float atten = 1.0 - smoothstep(160.0, 900.0, dist);
 
   vec3 disp = vec3(0.0);
+  float fold = 0.0;
   vec3 T = vec3(1.0, 0.0, 0.0);
   vec3 B = vec3(0.0, 0.0, 1.0);
   vec2 o = p + uDrift;
@@ -65,6 +68,7 @@ void main() {
     float sf = sin(f);
     float cf = cos(f);
     disp += vec3(d.x * a * cf, a * sf, d.y * a * cf);
+    fold += s * sf;
     T += vec3(-d.x * d.x * s * sf, d.x * s * cf, -d.x * d.y * s * sf);
     B += vec3(-d.x * d.y * s * sf, d.y * s * cf, -d.y * d.y * s * sf);
   }
@@ -72,6 +76,7 @@ void main() {
   wp.xyz += disp;
   vNormal = normalize(mix(vec3(0.0, 1.0, 0.0), normalize(cross(B, T)), atten));
   vHeight = disp.y;
+  vFold = fold * atten; // how pinched the crest is; waves break where this is high
   vWorld = wp.xyz;
   vDist = dist;
   gl_Position = projectionMatrix * viewMatrix * wp;
@@ -92,16 +97,100 @@ uniform float uClear;
 uniform float uRain;
 uniform float uStreak;
 uniform vec2 uWindDir;
+uniform vec4 uRaft;      // x, z, cos(yaw), sin(yaw)
+uniform vec2 uRaftHalf;  // half length, half width
+uniform float uRaftSurge; // how hard water is working against the hull
+uniform vec4 uFoamPatches[${MAX_FOAM_PATCHES}]; // x, z (water space), age 0..1, strength
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vHeight;
+varying float vFold;
 varying float vDist;
 
-float ripples(vec2 p) {
-  return vnoise(p * 0.55 + uTime * vec2(0.11, 0.05)) * 0.55
-       + vnoise(p * 1.6 + uTime * vec2(-0.09, 0.17)) * 0.3
-       + vnoise(p * 4.1 - uTime * vec2(0.21, 0.12)) * 0.12
-       + vnoise(p * 9.3 + uTime * vec2(0.3, -0.25)) * 0.05;
+vec2 hash22(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.xx + p3.yz) * p3.zy);
+}
+
+// Slope (analytic derivative) of gradient noise.
+vec2 noiseSlope(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+  vec2 ga = hash22(i) * 2.0 - 1.0;
+  vec2 gb = hash22(i + vec2(1.0, 0.0)) * 2.0 - 1.0;
+  vec2 gc = hash22(i + vec2(0.0, 1.0)) * 2.0 - 1.0;
+  vec2 gd = hash22(i + vec2(1.0, 1.0)) * 2.0 - 1.0;
+  float va = dot(ga, f);
+  float vb = dot(gb, f - vec2(1.0, 0.0));
+  float vc = dot(gc, f - vec2(0.0, 1.0));
+  float vd = dot(gd, f - vec2(1.0, 1.0));
+  return ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd)
+       + du * (u.yx * (va - vb - vc + vd) + vec2(vb, vc) - va);
+}
+
+// Wind chop: octaves of small waves running roughly downwind at their natural
+// speed, with crests stretched across the wind. Octaves too fine for the pixel
+// fade out; z returns how much was lost, so highlights can widen instead of sparkle.
+vec3 chop(vec2 p, float px) {
+  vec2 slope = vec2(0.0);
+  float lost = 0.0;
+  float f = 0.42;
+  for (int i = 0; i < 6; i++) {
+    float turn = (mod(float(i), 2.0) < 0.5 ? 1.0 : -1.0) * (0.3 + 0.17 * float(i));
+    vec2 along = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * uWindDir;
+    vec2 across = vec2(-along.y, along.x);
+    float keep = 1.0 - smoothstep(0.2, 0.6, px * f);
+    lost += (1.0 - keep) / 6.0;
+    if (keep > 0.0) {
+      vec2 q = vec2(dot(p, along) - uTime * 1.25 / sqrt(f), dot(p, across) * 0.75) * f;
+      vec2 d = noiseSlope(q + float(i) * 17.3);
+      slope += (along * d.x + across * d.y * 0.75) * keep;
+    }
+    f *= 2.07;
+  }
+  return vec3(slope, lost);
+}
+
+// Foam lace: bubbles gather along the edges of cells, leaving open holes.
+float cellEdge(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  float d1 = 8.0;
+  float d2 = 8.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 c = vec2(float(x), float(y));
+      vec2 h = hash22(i + c);
+      vec2 r = c + 0.5 + 0.42 * sin(uTime * 0.5 + 6.2831 * h) - f;
+      float d = dot(r, r);
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+    }
+  }
+  return 1.0 - clamp(sqrt(d2) - sqrt(d1), 0.0, 1.0);
+}
+
+// Coverage of foam for a density of 0..1: thin filaments first, solid white last.
+float foamCover(vec2 p, float density, float px) {
+  float tex = 0.62; // the average, used where the lace is too far away to resolve
+  float blur = smoothstep(0.06, 0.25, px);
+  if (blur < 1.0) {
+    vec2 warp = vec2(vnoise(p * 1.3), vnoise(p * 1.3 + 9.0)) - 0.5;
+    vec2 q = p + warp * 0.9;
+    float lace = cellEdge(q * 2.6) * 0.45 + cellEdge(q * 7.0 + 5.0) * 0.35 + vnoise(p * 34.0) * 0.2;
+    tex = mix(lace, tex, blur);
+  }
+  float edge = mix(0.92, 0.3, density);
+  return smoothstep(edge, edge + 0.38, tex) * smoothstep(0.08, 0.25, density);
+}
+
+// Distance from a world position to the raft's hull (negative underneath it).
+float hullDistance(vec2 w) {
+  vec2 d = w - uRaft.xy;
+  vec2 l = abs(vec2(d.x * uRaft.z - d.y * uRaft.w, d.x * uRaft.w + d.y * uRaft.z)) - uRaftHalf;
+  return length(max(l, 0.0)) + min(max(l.x, l.y), 0.0);
 }
 
 // Expanding rings where raindrops hit; returns a slope to tilt the normal by.
@@ -129,13 +218,13 @@ vec2 rainRings(vec2 p, float scale, float seed) {
 void main() {
   vec2 p = vWorld.xz + uDrift;
   float near = 1.0 - smoothstep(10.0, 140.0, vDist);
-  float aa = 1.0 / (1.0 + length(fwidth(p)) * 6.0);
+  float px = length(fwidth(p));
+  float aa = 1.0 / (1.0 + px * 6.0);
 
-  // Small ripples on top of the big waves.
-  float e = 0.05;
-  float h0 = ripples(p);
-  vec2 g = vec2(ripples(p + vec2(e, 0.0)) - h0, ripples(p + vec2(0.0, e)) - h0) / e;
-  vec3 n = normalize(vNormal + vec3(-g.x, 0.0, -g.y) * 0.3 * uRipple * (0.08 + 0.92 * near) * aa);
+  // Small wind waves on top of the big ones, rougher in gusty patches.
+  vec3 ch = chop(p, px);
+  float gusts = 0.65 + 0.7 * vnoise(p * 0.045 + uTime * 0.05);
+  vec3 n = normalize(normalize(vNormal) - vec3(ch.x, 0.0, ch.y) * 0.105 * uRipple * gusts);
 
   if (uRain > 0.01) {
     float rainNear = 1.0 - smoothstep(8.0, 60.0, vDist);
@@ -145,7 +234,9 @@ void main() {
 
   vec3 view = normalize(cameraPosition - vWorld);
   float ndv = max(dot(n, view), 0.0);
-  float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+  // Rough water shows many tilted facets, so it mirrors the sky less at grazing angles.
+  float sigma = clamp(0.03 + 0.1 * uRipple * gusts, 0.0, 0.26);
+  float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0 * exp(-2.69 * sigma)) / (1.0 + 22.7 * pow(sigma, 1.5));
 
   vec3 r = reflect(-view, n);
   r.y = abs(r.y);
@@ -153,12 +244,14 @@ void main() {
   vec4 cl = clouds(r, 3);
   refl = mix(refl, cl.rgb, cl.a);
 
-  // Water body: turquoise when looking down into it, deep blue at grazing angles.
+  // Water body: deep blue, a little greener when looking straight down into it.
   float down = clamp(view.y, 0.0, 1.0);
-  vec3 body = mix(uDeep, uShallow, smoothstep(0.18, 0.85, down));
+  vec3 body = mix(uDeep * 0.8, uShallow, 0.03 + 0.2 * smoothstep(0.1, 0.9, down));
   float crest = clamp(vHeight / uAmp, -1.0, 1.0);
-  body += uShallow * 0.35 * max(crest, 0.0);
-  body *= 0.85 + 0.3 * vnoise(p * 0.08 + uTime * 0.01);
+  // Sunlight shining through thin crests between the viewer and the sun.
+  float through = pow(max(dot(-view, uSunDir) * 0.5 + 0.5, 0.0), 3.0) * uSunVis;
+  body += uShallow * smoothstep(0.0, 0.9, crest) * (0.05 + 0.3 * through) * (0.5 + 0.5 * (1.0 - n.y) * 6.0);
+  body *= 1.0 + 0.4 * (gusts - 1.0);
 
   // Shallow water: brighter and see-through near the raft, so the reef shows.
   float clear = uClear * (1.0 - smoothstep(40.0, 170.0, vDist));
@@ -167,27 +260,54 @@ void main() {
 
   // Sun and moon glitter.
   vec3 hs = normalize(uSunDir + view);
-  col += uSunColor * pow(max(dot(n, hs), 0.0), 600.0) * 7.0 * uSunVis;
+  col += uSunColor * pow(max(dot(n, hs), 0.0), mix(700.0, 90.0, ch.z)) * mix(7.0, 0.9, ch.z) * uSunVis;
   col += uSunColor * pow(max(dot(n, hs), 0.0), 60.0) * 0.12 * uSunVis;
   vec3 hm = normalize(uMoonDir + view);
   col += uMoonColor * (pow(max(dot(n, hm), 0.0), 300.0) * 0.7 + pow(max(dot(n, hm), 0.0), 30.0) * 0.06) * uNight;
 
-  // Foam on crests.
-  float foam = smoothstep(0.62 - 0.12 * max(uFoam - 1.0, 0.0), 1.0, crest + (vnoise(p * 1.7 + uTime * 0.2) - 0.5) * 0.7);
-  foam *= vnoise(p * 6.0 - uTime * 0.3) * near;
-  col = mix(col, uCloudLight * 0.9, clamp(foam * 0.55 * uFoam, 0.0, 0.9));
+  // Whitecaps where crests pinch, and thin lace left behind by older ones.
+  float patches = vnoise(p * 0.22 + uTime * 0.03) * 0.65 + vnoise(p * 0.9) * 0.35;
+  float breaking = smoothstep(0.0, 0.22, vFold - mix(0.44, 0.2, clamp(uFoam / 3.2, 0.0, 1.0)) + (patches - 0.5) * 0.35);
+  float density = breaking * 0.85 * min(uFoam, 1.0);
+  density = max(density, smoothstep(0.55, 0.85, patches) * 0.16 * uFoam * (0.7 + 0.3 * crest));
 
   // Storm winds tear foam into long streaks along the wind.
   if (uStreak > 0.01) {
     vec2 a = vec2(dot(p, uWindDir), dot(p, vec2(-uWindDir.y, uWindDir.x)));
     float s = vnoise(a * vec2(0.12, 1.8)) * vnoise(a * vec2(0.05, 0.7) + 3.0);
-    float streak = smoothstep(0.32, 0.6, s) * (0.4 + 0.6 * max(crest + 0.4, 0.0));
-    col = mix(col, uCloudLight * 0.85, streak * uStreak * 0.6 * (0.2 + 0.8 * near) * aa);
+    density = max(density, smoothstep(0.3, 0.65, s) * (0.4 + 0.6 * max(crest + 0.4, 0.0)) * uStreak * 0.55);
+  }
+
+  // Around the raft: a collar of foam lapping at the hull, and patches where waves struck it.
+  float hull = hullDistance(vWorld.xz);
+  float hullFoam = 0.0;
+  if (hull < 6.0) {
+    float lap = vnoise(p * 2.2 + uTime * 0.35);
+    float reach = (0.12 + 0.55 * uRaftSurge) * (0.3 + 1.2 * lap);
+    float collar = 1.0 - clamp(hull / reach, 0.0, 1.0);
+    hullFoam = (0.38 + 0.3 * uRaftSurge) * collar * (0.6 + 0.6 * lap);
+    for (int i = 0; i < ${MAX_FOAM_PATCHES}; i++) {
+      vec4 fp = uFoamPatches[i];
+      if (fp.w <= 0.0) continue;
+      float r = length(p - fp.xy) / ((0.3 + 1.1 * sqrt(fp.z)) * (0.6 + 0.4 * fp.w));
+      hullFoam = max(hullFoam, 0.75 * fp.w * (1.0 - fp.z) * (1.0 - smoothstep(0.1, 1.0, r)));
+    }
+    // The hull blocks sky light, which seats the raft in the water.
+    col *= 1.0 - 0.5 * exp(-max(hull, 0.0) * 5.0);
+  }
+  density = clamp(max(density, hullFoam), 0.0, 1.0);
+
+  float foam = 0.0;
+  if (density > 0.08) {
+    foam = foamCover(p, density, px) * (0.35 + 0.65 * near);
+    // Bubbles under the surface tint the water around the foam.
+    col = mix(col, uShallow * 0.8, density * 0.25 * near);
+    col = mix(col, uCloudLight * (0.78 + 0.2 * n.y), foam * 0.88);
   }
 
   // Haze toward the horizon so the water meets the sky.
   // Fog banks drift over the water, so it thickens and thins in patches.
-  float bank = smoothstep(0.28, 0.72, fbm((p + uFogOffset) * 0.011, 3));
+  float bank = uFog > 0.001 ? smoothstep(0.28, 0.72, fbm((p + uFogOffset) * 0.011, 3)) : 0.0;
   float fogHere = uFog * mix(0.4, 1.15, bank);
   float haze = pow(smoothstep(mix(60.0, 4.0, fogHere), mix(1100.0, 140.0, min(fogHere, 1.0)), vDist), 0.8);
   haze = max(haze, uFog * smoothstep(250.0, 600.0, vDist)); // always closed at the far horizon
@@ -212,6 +332,10 @@ export function createWater(shared, { segments = 400 } = {}) {
     uRain: { value: 0 },
     uStreak: { value: 0 },
     uWindDir: { value: new THREE.Vector2(1, 0) },
+    uRaft: { value: new THREE.Vector4(0, 0, 1, 0) },
+    uRaftHalf: { value: new THREE.Vector2(1, 1) },
+    uRaftSurge: { value: 0 },
+    uFoamPatches: { value: Array.from({ length: MAX_FOAM_PATCHES }, () => new THREE.Vector4()) },
   };
   const material = new THREE.ShaderMaterial({
     uniforms: { ...shared, ...own },
