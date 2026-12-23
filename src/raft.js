@@ -8,6 +8,15 @@ const LENGTH = 2.7;
 const WIDTH = LOGS * LOG_R * 2;
 const MAST_X = 0.25;
 
+// Log centres float this far above the mean water surface (logs have radius LOG_R).
+const FLOAT_HEIGHT = 0.04;
+// How far water may rise above a log centre before the hull is pushed up.
+const MAX_SUBMERGE = 0.07;
+const SAMPLE_GRID = [];
+for (const v of [-1, 0, 1]) for (const u of [-1, -0.5, 0, 0.5, 1]) SAMPLE_GRID.push([u, v]);
+// Indices of the four corners in SAMPLE_GRID: (-1,-1) (1,-1) (-1,1) (1,1).
+const CORNER_IDX = [0, 4, 10, 14];
+
 export class Raft {
   constructor(ctx) {
     this.ctx = ctx;
@@ -175,29 +184,50 @@ export class Raft {
     const yaw = this.baseYaw + Math.sin(t * 0.05) * 0.18 + Math.sin(t * 0.13) * 0.05;
     this.root.rotation.y = yaw;
 
-    // Sample the water at the four corners.
+    // Sample the water over a 5x3 grid covering the whole hull, so short waves
+    // passing between the corners are still felt.
     const cy = Math.cos(yaw);
     const sy = Math.sin(yaw);
-    const hx = LENGTH * 0.45;
-    const hz = WIDTH * 0.45;
-    const corners = [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]];
-    const h = corners.map(([lx, lz]) => {
+    const hx = LENGTH * 0.48;
+    const hz = WIDTH * 0.48;
+    const samples = SAMPLE_GRID.map(([u, v]) => {
+      const lx = u * hx;
+      const lz = v * hz;
       const wx = this.root.position.x + lx * cy + lz * sy;
       const wz = this.root.position.z - lx * sy + lz * cy;
-      return sampleWater(wx, wz).height;
+      return [lx, lz, sampleWater(wx, wz).height];
     });
-    const avg = (h[0] + h[1] + h[2] + h[3]) / 4;
-    const targetPitch = Math.atan2((h[1] + h[3] - h[0] - h[2]) / 2, LENGTH * 0.9);
-    const targetRoll = -Math.atan2((h[2] + h[3] - h[0] - h[1]) / 2, WIDTH * 0.9);
+    // Least-squares plane through the samples gives height, pitch and roll.
+    let sumH = 0, sumHx = 0, sumHz = 0, sumXX = 0, sumZZ = 0;
+    for (const [lx, lz, wh] of samples) {
+      sumH += wh; sumHx += wh * lx; sumHz += wh * lz; sumXX += lx * lx; sumZZ += lz * lz;
+    }
+    const avg = sumH / samples.length;
+    const targetPitch = Math.atan(sumHx / sumXX);
+    const targetRoll = -Math.atan(sumHz / sumZZ);
 
-    // Springs make the raft lag behind the water, so waves visibly hit it.
+    // Springs make the raft lag a little behind the water, so waves visibly hit it.
     const step = (val, vel, target, k, c) => {
       vel += (k * (target - val) - c * vel) * dt;
       return [val + vel * dt, vel];
     };
-    [this.y, this.vy] = step(this.y, this.vy, avg - 0.03, 26, 5.5);
-    [this.pitch, this.vpitch] = step(this.pitch, this.vpitch, targetPitch, 22, 4.5);
-    [this.roll, this.vroll] = step(this.roll, this.vroll, targetRoll, 22, 4.5);
+    [this.y, this.vy] = step(this.y, this.vy, avg + FLOAT_HEIGHT, 40, 7);
+    [this.pitch, this.vpitch] = step(this.pitch, this.vpitch, targetPitch, 34, 6);
+    [this.roll, this.vroll] = step(this.roll, this.vroll, targetRoll, 34, 6);
+
+    // Solid hull: water may wash a little over the logs, never swallow the raft.
+    let push = 0;
+    for (const [lx, lz, wh] of samples) {
+      const deckY = this.y + Math.sin(this.pitch) * lx - Math.sin(this.roll) * lz;
+      push = Math.max(push, wh - deckY - MAX_SUBMERGE);
+    }
+    if (push > 0) {
+      this.y += push;
+      this.vy = Math.max(this.vy, push / Math.max(dt, 1e-3) * 0.5);
+    }
+
+    const h = CORNER_IDX.map((i) => samples[i][2]);
+    const corners = CORNER_IDX.map((i) => [samples[i][0], samples[i][1]]);
 
     this.root.position.y = this.y;
     this.root.rotation.z = this.pitch;
