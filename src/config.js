@@ -1,0 +1,31 @@
+// All the knobs for the scene. URL params override some of them for testing:
+//   ?t=0.48       start time of day (0 sunrise, 0.25 noon, 0.5 sunset, 0.75 midnight)
+//   ?speed=20     time multiplier for the day/night cycle
+//   ?day=60       day length in seconds
+//   ?visitors=5   seconds until the first visitor (and between visitors)
+export const CONFIG = {
+  dayLengthSeconds: 300,
+  startTimeOfDay: 0.12,
+
+  linkedinUrl: 'https://www.linkedin.com/in/YOUR-PROFILE/',
+
+  // Messages carried by floating bottles; one is picked at random.
+  bottleMessages: [
+    { label: 'A message in a bottle: GitHub', url: 'https://github.com/fancycoconut' },
+  ],
+
+  // How fast the raft drifts across the water (m/s). Water and floating things move the other way.
+  drift: { x: 0.35, z: 0.06 },
+
+  cloudCover: 0.38,     // 0 clear, 1 overcast
+  cloudWind: { x: 0.004, z: 0.0015 },
+
+  // Visitors (bottles, gulls, dolphins, fish) are rare, like the real open ocean.
+  // Timers only run while nothing else is visiting.
+  visitors: {
+    firstDelay: [35, 80],
+    gap: [80, 220],
+  },
+
+  maxPixelRatio: 2,
+};

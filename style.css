@@ -1,0 +1,59 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0b1a2c;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+#tooltip {
+  position: fixed;
+  pointer-events: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(10, 20, 32, 0.72);
+  color: #f2efe6;
+  font: 13px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0.02em;
+  opacity: 0;
+  transform: translate(-50%, -140%);
+  transition: opacity 0.2s;
+  white-space: nowrap;
+  backdrop-filter: blur(4px);
+}
+#tooltip.show { opacity: 1; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.sr-only a:focus {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  width: auto;
+  height: auto;
+  clip: auto;
+  padding: 8px 12px;
+  background: #fff;
+  color: #000;
+}
+
+.fallback {
+  color: #dde;
+  font-family: system-ui, sans-serif;
+  text-align: center;
+  margin-top: 40vh;
+}

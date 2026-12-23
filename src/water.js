@@ -1,0 +1,169 @@
+import * as THREE from 'three';
+import { SKY_UNIFORMS, NOISE, SKY_FUNCS } from './glsl.js';
+import { WAVE_COUNT, AMPLITUDE, waveUniformValue, waterState } from './waves.js';
+
+// A grid that is dense near the raft and sparse toward the horizon.
+function buildGrid(segments, radius) {
+  const n = segments + 1;
+  const positions = new Float32Array(n * n * 3);
+  const map = (t) => Math.sign(t) * radius * (0.02 * Math.abs(t) + 0.98 * Math.pow(Math.abs(t), 4));
+  let i = 0;
+  for (let iz = 0; iz < n; iz++) {
+    const z = map((iz / segments) * 2 - 1);
+    for (let ix = 0; ix < n; ix++) {
+      positions[i++] = map((ix / segments) * 2 - 1);
+      positions[i++] = 0;
+      positions[i++] = z;
+    }
+  }
+  const indices = new Uint32Array(segments * segments * 6);
+  let j = 0;
+  for (let iz = 0; iz < segments; iz++) {
+    for (let ix = 0; ix < segments; ix++) {
+      const a = iz * n + ix;
+      const b = a + 1;
+      const c = a + n;
+      const d = c + 1;
+      indices[j++] = a; indices[j++] = c; indices[j++] = b;
+      indices[j++] = b; indices[j++] = c; indices[j++] = d;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setIndex(new THREE.BufferAttribute(indices, 1));
+  return geo;
+}
+
+const vertexShader = /* glsl */ `
+#define WAVE_COUNT ${WAVE_COUNT}
+uniform vec4 uWaves[WAVE_COUNT];
+uniform float uTime;
+uniform vec2 uDrift;
+varying vec3 vWorld;
+varying vec3 vNormal;
+varying float vHeight;
+varying float vDist;
+
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vec2 p = wp.xz;
+  float dist = length(p - cameraPosition.xz);
+  float atten = 1.0 - smoothstep(160.0, 900.0, dist);
+
+  vec3 disp = vec3(0.0);
+  vec3 T = vec3(1.0, 0.0, 0.0);
+  vec3 B = vec3(0.0, 0.0, 1.0);
+  vec2 o = p + uDrift;
+  for (int i = 0; i < WAVE_COUNT; i++) {
+    vec4 w = uWaves[i];
+    vec2 d = w.xy;
+    float s = w.z;
+    float k = 6.28318530718 / w.w;
+    float c = sqrt(9.81 / k);
+    float a = s / k;
+    float f = k * (dot(d, o) - c * uTime);
+    float sf = sin(f);
+    float cf = cos(f);
+    disp += vec3(d.x * a * cf, a * sf, d.y * a * cf);
+    T += vec3(-d.x * d.x * s * sf, d.x * s * cf, -d.x * d.y * s * sf);
+    B += vec3(-d.x * d.y * s * sf, d.y * s * cf, -d.y * d.y * s * sf);
+  }
+  disp *= atten;
+  wp.xyz += disp;
+  vNormal = normalize(mix(vec3(0.0, 1.0, 0.0), normalize(cross(B, T)), atten));
+  vHeight = disp.y;
+  vWorld = wp.xyz;
+  vDist = dist;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const fragmentShader = /* glsl */ `
+${SKY_UNIFORMS}
+${NOISE}
+${SKY_FUNCS}
+uniform vec2 uDrift;
+uniform vec3 uShallow;
+uniform vec3 uDeep;
+uniform float uAmp;
+varying vec3 vWorld;
+varying vec3 vNormal;
+varying float vHeight;
+varying float vDist;
+
+float ripples(vec2 p) {
+  return vnoise(p * 0.55 + uTime * vec2(0.11, 0.05)) * 0.55
+       + vnoise(p * 1.6 + uTime * vec2(-0.09, 0.17)) * 0.3
+       + vnoise(p * 4.1 - uTime * vec2(0.21, 0.12)) * 0.12
+       + vnoise(p * 9.3 + uTime * vec2(0.3, -0.25)) * 0.05;
+}
+
+void main() {
+  vec2 p = vWorld.xz + uDrift;
+  float near = 1.0 - smoothstep(10.0, 140.0, vDist);
+  float aa = 1.0 / (1.0 + length(fwidth(p)) * 6.0);
+
+  // Small ripples on top of the big waves.
+  float e = 0.05;
+  float h0 = ripples(p);
+  vec2 g = vec2(ripples(p + vec2(e, 0.0)) - h0, ripples(p + vec2(0.0, e)) - h0) / e;
+  vec3 n = normalize(vNormal + vec3(-g.x, 0.0, -g.y) * 0.3 * (0.08 + 0.92 * near) * aa);
+
+  vec3 view = normalize(cameraPosition - vWorld);
+  float ndv = max(dot(n, view), 0.0);
+  float fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+
+  vec3 r = reflect(-view, n);
+  r.y = abs(r.y);
+  vec3 refl = skyBase(r);
+  vec4 cl = clouds(r, 3);
+  refl = mix(refl, cl.rgb, cl.a);
+
+  // Water body: turquoise when looking down into it, deep blue at grazing angles.
+  float down = clamp(view.y, 0.0, 1.0);
+  vec3 body = mix(uDeep, uShallow, smoothstep(0.18, 0.85, down));
+  float crest = clamp(vHeight / uAmp, -1.0, 1.0);
+  body += uShallow * 0.35 * max(crest, 0.0);
+  body *= 0.85 + 0.3 * vnoise(p * 0.08 + uTime * 0.01);
+
+  vec3 col = mix(body, refl, fresnel);
+
+  // Sun and moon glitter.
+  vec3 hs = normalize(uSunDir + view);
+  col += uSunColor * pow(max(dot(n, hs), 0.0), 600.0) * 7.0 * uSunVis;
+  col += uSunColor * pow(max(dot(n, hs), 0.0), 60.0) * 0.12 * uSunVis;
+  vec3 hm = normalize(uMoonDir + view);
+  col += uMoonColor * (pow(max(dot(n, hm), 0.0), 300.0) * 0.7 + pow(max(dot(n, hm), 0.0), 30.0) * 0.06) * uNight;
+
+  // Foam on crests.
+  float foam = smoothstep(0.62, 1.0, crest + (vnoise(p * 1.7 + uTime * 0.2) - 0.5) * 0.7);
+  foam *= vnoise(p * 6.0 - uTime * 0.3) * near;
+  col = mix(col, uCloudLight * 0.9, foam * 0.55);
+
+  // Haze toward the horizon so the water meets the sky.
+  col = mix(col, uHorizon, pow(smoothstep(60.0, 1100.0, vDist), 0.8) * 0.9);
+
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+export function createWater(shared, { segments = 400 } = {}) {
+  const own = {
+    uWaves: { value: waveUniformValue() },
+    uDrift: { value: waterState.drift },
+    uShallow: { value: new THREE.Color() },
+    uDeep: { value: new THREE.Color() },
+    uAmp: { value: AMPLITUDE },
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms: { ...shared, ...own },
+    vertexShader,
+    fragmentShader,
+  });
+  const mesh = new THREE.Mesh(buildGrid(segments, 1500), material);
+  mesh.position.set(0, 0, -20);
+  mesh.frustumCulled = false;
+  return { mesh, uniforms: own };
+}
