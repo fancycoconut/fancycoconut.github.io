@@ -11,6 +11,7 @@ import { VisitorDirector } from './visitors/director.js';
 import { SeaState } from './seaState.js';
 import { Reef } from './reef.js';
 import { Weather } from './weather.js';
+import { Rain } from './rain.js';
 import { installCheats } from './cheats.js';
 
 const params = new URLSearchParams(location.search);
@@ -55,6 +56,7 @@ const viewHalfWidth = (z) => Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) 
 const ctx = { scene, camera, splash, clickables, config: CONFIG, viewHalfWidth };
 
 const raft = new Raft(ctx);
+const rain = new Rain(scene, shared);
 const director = new VisitorDirector(ctx, CONFIG.visitors, visitorOverride);
 
 const PITCH = Math.atan2(CAM_HEIGHT, 28); // camera looks down this much
@@ -123,6 +125,8 @@ renderer.setAnimationLoop(() => {
   reef.update(sea.current.shallow);
 
   raft.update(dt, env);
+  rain.update(dt, weather.current.rain, weather.current.wind, raft, splash);
+  water.uniforms.uRain.value = weather.current.rain;
   director.update(dt, env);
   splash.update(dt, shared.uCloudLight.value);
 

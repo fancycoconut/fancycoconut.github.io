@@ -78,5 +78,5 @@ A small on-screen label shows what was forced. URL params do the same: `?sea=cho
 
 1. **Sea states** ✅: presets, blending, wind drift, wave groups, sea cheats and `?sea=`. Shallow added as a seventh state.
 2. **Weather director** ✅: drives sea state, clouds, gloom, fog; weather cheats and `?weather=`. Rain and lightning amounts are already blended, ready for steps 3–4.
-3. **Rain**: particles and rain rings on the water.
+3. **Rain** ✅: 9000 shader-animated streaks that lean with the wind (rain uses ~65%, storms all of them), expanding rain rings in the water shader, and small splashes on the raft deck.
 4. **Storm**: lightning, gusts, heavy foam.

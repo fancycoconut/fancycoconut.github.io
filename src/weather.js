@@ -13,7 +13,7 @@ export const WEATHER = {
   breezy: { sea: { choppy: 0.8, normal: 0.2 }, cloud: [0.4, 0.6], wind: 2.2, gloom: 0.1, fog: 0, rain: 0, lightning: 0, hold: [180, 420] },
   overcast: { sea: { calm: 0.4, normal: 0.6 }, cloud: [0.85, 1], wind: 1, gloom: 0.5, fog: 0, rain: 0, lightning: 0, hold: [180, 420] },
   fog: { sea: { glassy: 0.4, calm: 0.6 }, cloud: [0.7, 0.9], wind: 0.3, gloom: 0.35, fog: 1, rain: 0, lightning: 0, hold: [150, 360] },
-  rain: { sea: { choppy: 0.7, normal: 0.3 }, cloud: [0.92, 1], wind: 1.6, gloom: 0.7, fog: 0.15, rain: 1, lightning: 0, hold: [150, 360] },
+  rain: { sea: { choppy: 0.7, normal: 0.3 }, cloud: [0.92, 1], wind: 1.6, gloom: 0.7, fog: 0.15, rain: 0.65, lightning: 0, hold: [150, 360] },
   storm: { sea: { rough: 0.55, storm: 0.45 }, cloud: [1, 1], wind: 3, gloom: 0.9, fog: 0.25, rain: 1, lightning: 1, hold: [120, 240] },
 };
 export const WEATHER_NAMES = Object.keys(WEATHER);
