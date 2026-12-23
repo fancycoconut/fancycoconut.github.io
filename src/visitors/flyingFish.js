@@ -92,6 +92,6 @@ class School {
 export default {
   id: 'flying-fish',
   weight: 1.6,
-  canAppear: (env) => env.sunElevation > -0.05,
+  canAppear: (env) => env.sunElevation > -0.05 && env.weather !== 'storm',
   create: (ctx) => new School(ctx),
 };

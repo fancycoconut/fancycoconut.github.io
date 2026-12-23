@@ -1,7 +1,7 @@
 // Register new visitors here. Each one exports:
 //   id         unique name
 //   weight     relative chance of being picked
-//   canAppear  (env) => boolean, env has sunElevation and night (0..1)
+//   canAppear  (env) => boolean, env has sunElevation, night (0..1) and weather (a WEATHER name)
 //   create     (ctx, env) => { update(dt, env) -> stillAlive, dispose() }
 import bottle from './bottle.js';
 import gulls from './gulls.js';

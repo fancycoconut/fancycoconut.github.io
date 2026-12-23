@@ -16,6 +16,10 @@ export function createSharedUniforms(config) {
     uCloudDark: { value: new THREE.Color() },
     uCloudCover: { value: config.cloudCover },
     uCloudOffset: { value: new THREE.Vector2() },
+    uFog: { value: 0 },
+    uFogOffset: { value: new THREE.Vector2() },
+    uFlash: { value: 0 },
+    uFlashDir: { value: new THREE.Vector3(0, 0.2, -1).normalize() },
   };
 }
 
@@ -64,7 +68,13 @@ void main() {
   vec4 cl = clouds(d, 5);
   col = mix(col, cl.rgb, cl.a);
 
-  if (d.y < 0.0) col = uHorizon * 0.85;
+  // Fog swallows the lower sky.
+  // Fog banks: how high the fog climbs varies around the horizon and drifts.
+  float bank = fbm(vec2(atan(d.x, -d.z) * 2.2, 0.0) + uFogOffset * 0.004, 3);
+  float top = mix(0.12, 0.55, smoothstep(0.3, 0.7, bank));
+  col = mix(col, uHorizon, uFog * (1.0 - smoothstep(0.0, top, d.y)));
+
+  if (d.y < 0.0) col = uHorizon * mix(0.85, 1.0, uFog);
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>

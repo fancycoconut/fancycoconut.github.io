@@ -96,6 +96,6 @@ class Gulls {
 export default {
   id: 'gulls',
   weight: 2,
-  canAppear: (env) => env.sunElevation > 0.06,
+  canAppear: (env) => env.sunElevation > 0.06 && !['rain', 'storm', 'fog'].includes(env.weather),
   create: (ctx) => new Gulls(ctx),
 };

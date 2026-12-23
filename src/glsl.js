@@ -13,6 +13,10 @@ uniform vec3 uCloudLight;
 uniform vec3 uCloudDark;
 uniform float uCloudCover;
 uniform vec2 uCloudOffset;
+uniform float uFog;
+uniform vec2 uFogOffset;
+uniform float uFlash;
+uniform vec3 uFlashDir;
 `;
 
 export const NOISE = /* glsl */ `
@@ -55,6 +59,8 @@ vec3 skyBase(vec3 d) {
   col += uSunColor * (pow(sd, 6.0) * 0.22 + pow(sd, 48.0) * 0.45) * uSunVis;
   float md = max(dot(d, uMoonDir), 0.0);
   col += uMoonColor * pow(md, 24.0) * 0.06 * uNight;
+  // Lightning brightens the whole sky a little.
+  col += vec3(0.45, 0.5, 0.65) * uFlash * 0.35;
   return col;
 }
 
@@ -69,6 +75,9 @@ vec4 clouds(vec3 d, int octaves) {
   vec3 lit = mix(uCloudDark, uCloudLight, shade);
   float sd = max(dot(d, uSunDir), 0.0);
   lit += uSunColor * pow(sd, 5.0) * 0.5 * uSunVis * (1.0 - c * 0.5);
+  // Lightning lights the clouds from inside, strongest towards the strike.
+  float toward = pow(max(dot(d, uFlashDir), 0.0), 6.0);
+  lit += vec3(0.75, 0.8, 1.0) * uFlash * (0.3 + 1.4 * toward) * (0.5 + 0.5 * shade);
   c *= smoothstep(0.0, 0.1, d.y);
   // Distant clouds fade into the haze.
   lit = mix(lit, uHorizon, (1.0 - smoothstep(0.0, 0.25, d.y)) * 0.5);

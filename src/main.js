@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { waterState } from './waves.js';
+import { waterState, windDirection, sampleWater } from './waves.js';
 import { createSharedUniforms, createSky } from './sky.js';
 import { createWater } from './water.js';
 import { DayCycle } from './daycycle.js';
@@ -8,6 +8,13 @@ import { Splash } from './splash.js';
 import { Raft } from './raft.js';
 import { Clickables } from './interaction.js';
 import { VisitorDirector } from './visitors/director.js';
+import { SeaState } from './seaState.js';
+import { Reef } from './reef.js';
+import { Weather } from './weather.js';
+import { Rain } from './rain.js';
+import { Lightning } from './lightning.js';
+import { Mist } from './mist.js';
+import { installCheats } from './cheats.js';
 
 const params = new URLSearchParams(location.search);
 const num = (key, fallback) => (params.has(key) && !Number.isNaN(+params.get(key)) ? +params.get(key) : fallback);
@@ -15,6 +22,7 @@ const dayLength = num('day', CONFIG.dayLengthSeconds);
 const speed = num('speed', 1);
 let timeOfDay = num('t', CONFIG.startTimeOfDay);
 const visitorOverride = num('visitors', 0);
+const sea = new SeaState(params.get('sea'));
 
 const canvas = document.getElementById('scene');
 let renderer;
@@ -39,7 +47,9 @@ const shared = createSharedUniforms(CONFIG);
 scene.add(createSky(shared));
 const water = createWater(shared, { segments: isSmall ? 260 : 400 });
 scene.add(water.mesh);
+const reef = new Reef(scene, shared, water.uniforms);
 const day = new DayCycle(scene, shared, water.uniforms);
+const weather = new Weather({ sea, shared, water: water.uniforms, initial: params.get('weather') });
 const splash = new Splash(scene);
 const clickables = new Clickables(camera, canvas, document.getElementById('tooltip'), document.getElementById('sr-links'));
 
@@ -47,6 +57,12 @@ const viewHalfWidth = (z) => Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) 
 const ctx = { scene, camera, splash, clickables, config: CONFIG, viewHalfWidth };
 
 const raft = new Raft(ctx);
+const rain = new Rain(scene, shared);
+const lightning = new Lightning(scene, shared);
+const mist = new Mist(scene, shared);
+const windDir = water.uniforms.uWindDir.value;
+let sprayTimer = 0;
+installCheats({ sea, weather, lightning });
 const director = new VisitorDirector(ctx, CONFIG.visitors, visitorOverride);
 
 const PITCH = Math.atan2(CAM_HEIGHT, 28); // camera looks down this much
@@ -85,7 +101,7 @@ watchDpr();
 resize();
 
 const clock = new THREE.Clock();
-const env = { sunElevation: 0, night: 0 };
+const env = { sunElevation: 0, night: 0, rising: false, weather: weather.name };
 const sway = new THREE.Quaternion();
 const swayEuler = new THREE.Euler();
 
@@ -97,14 +113,45 @@ renderer.setAnimationLoop(() => {
   waterState.drift.x += CONFIG.drift.x * dt;
   waterState.drift.y += CONFIG.drift.z * dt;
   shared.uTime.value = waterState.time;
-  shared.uCloudOffset.value.x += CONFIG.cloudWind.x * dt;
-  shared.uCloudOffset.value.y += CONFIG.cloudWind.z * dt;
+  shared.uCloudOffset.value.x += CONFIG.cloudWind.x * (weather.windNow ?? 1) * dt;
+  shared.uCloudOffset.value.y += CONFIG.cloudWind.z * (weather.windNow ?? 1) * dt;
 
   day.update(timeOfDay);
   env.sunElevation = day.sunElevation;
   env.night = day.night;
+  env.rising = timeOfDay > 0.92 || timeOfDay < 0.15;
+  weather.update(dt, env);
+  weather.apply(day, scene);
+  env.weather = weather.name;
+  sea.update(dt);
+  water.uniforms.uAmp.value = waterState.amplitude;
+  water.uniforms.uRipple.value = sea.current.ripple;
+  water.uniforms.uFoam.value = sea.current.foam;
+  water.uniforms.uClear.value = sea.current.shallow;
+  reef.update(sea.current.shallow);
+  windDirection(sea.current.windAngle, windDir);
+  const storminess = THREE.MathUtils.clamp((sea.current.foam - 1.6) / 1.6, 0, 1);
+  water.uniforms.uStreak.value = storminess;
+  lightning.update(dt, weather.current.lightning);
 
   raft.update(dt, env);
+  rain.update(dt, weather.current.rain, weather.windNow, windDir, raft, splash);
+  mist.update(dt, { fog: weather.fogNow, rain: weather.current.rain, windDir, wind: weather.windNow, drift: CONFIG.drift, raft });
+  // Fog banks move with the wind over the water (the water itself scrolls by uDrift).
+  shared.uFogOffset.value.addScaledVector(windDir, (0.6 + weather.windNow * 0.5) * dt);
+
+  // Spray torn off wave crests in strong wind, more during gusts.
+  sprayTimer -= dt * storminess * weather.gust * 14;
+  while (sprayTimer <= 0) {
+    sprayTimer += 1;
+    const x = raft.root.position.x + (Math.random() - 0.3) * 30;
+    const z = -8 - Math.random() * 30;
+    const h = sampleWater(x, z).height;
+    if (h > waterState.amplitude * 0.35) {
+      splash.emit(x, h, z, 10, 1.4, 1.2, { x: windDir.x * 5 * weather.gust, z: windDir.y * 5 * weather.gust });
+    }
+  }
+  water.uniforms.uRain.value = weather.current.rain;
   director.update(dt, env);
   splash.update(dt, shared.uCloudLight.value);
 
