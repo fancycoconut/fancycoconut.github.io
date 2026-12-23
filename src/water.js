@@ -186,7 +186,12 @@ void main() {
   }
 
   // Haze toward the horizon so the water meets the sky.
-  col = mix(col, uHorizon, pow(smoothstep(mix(60.0, 4.0, uFog), mix(1100.0, 140.0, uFog), vDist), 0.8) * mix(0.9, 1.0, uFog));
+  // Fog banks drift over the water, so it thickens and thins in patches.
+  float bank = smoothstep(0.28, 0.72, fbm((p + uFogOffset) * 0.011, 3));
+  float fogHere = uFog * mix(0.4, 1.15, bank);
+  float haze = pow(smoothstep(mix(60.0, 4.0, fogHere), mix(1100.0, 140.0, min(fogHere, 1.0)), vDist), 0.8);
+  haze = max(haze, uFog * smoothstep(250.0, 600.0, vDist)); // always closed at the far horizon
+  col = mix(col, uHorizon, haze * mix(0.9, 1.0, uFog));
 
   gl_FragColor = vec4(col, 1.0 - clear * (1.0 - fresnel) * 0.86 * (1.0 - foam * 0.5));
   #include <tonemapping_fragment>

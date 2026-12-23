@@ -13,6 +13,7 @@ import { Reef } from './reef.js';
 import { Weather } from './weather.js';
 import { Rain } from './rain.js';
 import { Lightning } from './lightning.js';
+import { Mist } from './mist.js';
 import { installCheats } from './cheats.js';
 
 const params = new URLSearchParams(location.search);
@@ -58,6 +59,7 @@ const ctx = { scene, camera, splash, clickables, config: CONFIG, viewHalfWidth }
 const raft = new Raft(ctx);
 const rain = new Rain(scene, shared);
 const lightning = new Lightning(scene, shared);
+const mist = new Mist(scene, shared);
 const windDir = water.uniforms.uWindDir.value;
 let sprayTimer = 0;
 installCheats({ sea, weather, lightning });
@@ -134,6 +136,9 @@ renderer.setAnimationLoop(() => {
 
   raft.update(dt, env);
   rain.update(dt, weather.current.rain, weather.windNow, windDir, raft, splash);
+  mist.update(dt, { fog: weather.fogNow, rain: weather.current.rain, windDir, wind: weather.windNow, drift: CONFIG.drift, raft });
+  // Fog banks move with the wind over the water (the water itself scrolls by uDrift).
+  shared.uFogOffset.value.addScaledVector(windDir, (0.6 + weather.windNow * 0.5) * dt);
 
   // Spray torn off wave crests in strong wind, more during gusts.
   sprayTimer -= dt * storminess * weather.gust * 14;

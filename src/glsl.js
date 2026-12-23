@@ -14,6 +14,7 @@ uniform vec3 uCloudDark;
 uniform float uCloudCover;
 uniform vec2 uCloudOffset;
 uniform float uFog;
+uniform vec2 uFogOffset;
 uniform float uFlash;
 uniform vec3 uFlashDir;
 `;

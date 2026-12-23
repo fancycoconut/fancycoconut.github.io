@@ -17,6 +17,7 @@ export function createSharedUniforms(config) {
     uCloudCover: { value: config.cloudCover },
     uCloudOffset: { value: new THREE.Vector2() },
     uFog: { value: 0 },
+    uFogOffset: { value: new THREE.Vector2() },
     uFlash: { value: 0 },
     uFlashDir: { value: new THREE.Vector3(0, 0.2, -1).normalize() },
   };
@@ -68,7 +69,10 @@ void main() {
   col = mix(col, cl.rgb, cl.a);
 
   // Fog swallows the lower sky.
-  col = mix(col, uHorizon, uFog * (1.0 - smoothstep(0.0, 0.45, d.y)));
+  // Fog banks: how high the fog climbs varies around the horizon and drifts.
+  float bank = fbm(vec2(atan(d.x, -d.z) * 2.2, 0.0) + uFogOffset * 0.004, 3);
+  float top = mix(0.12, 0.55, smoothstep(0.3, 0.7, bank));
+  col = mix(col, uHorizon, uFog * (1.0 - smoothstep(0.0, top, d.y)));
 
   if (d.y < 0.0) col = uHorizon * mix(0.85, 1.0, uFog);
 

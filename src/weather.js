@@ -93,8 +93,14 @@ export class Weather {
   // Applied after the day cycle has set its colours for this frame.
   apply(day, scene) {
     const s = this.shared;
-    const { gloom, fog, cloud } = this.current;
+    const { gloom, cloud } = this.current;
+    let fog = this.current.fog;
     s.uCloudCover.value = cloud;
+    // Fog breathes: now and then it thins and the horizon opens up a little.
+    const t = this.t ?? 0;
+    const breathe = 0.78 + 0.22 * Math.sin(t * 0.05) * Math.sin(t * 0.13 + 2);
+    fog *= breathe;
+    this.fogNow = fog;
     s.uFog.value = fog;
     // Grey and darken the light under heavy cloud.
     for (const c of [s.uZenith.value, s.uHorizon.value, s.uCloudLight.value, s.uCloudDark.value]) {
@@ -108,7 +114,7 @@ export class Weather {
       grey.setRGB(l * 0.8, l * 0.9, l);
       c.lerp(grey, gloom * 0.6).multiplyScalar(1 - gloom * 0.45);
     }
-    s.uSunVis.value *= Math.max(0, 1 - Math.max(gloom * 1.1, fog * 0.8));
+    s.uSunVis.value *= Math.max(0, 1 - Math.max(gloom * 1.1, fog * 1.05));
     day.sunLight.intensity *= 1 - gloom * 0.7;
     day.hemi.intensity *= 1 - gloom * 0.3;
 
