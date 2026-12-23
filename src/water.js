@@ -90,6 +90,8 @@ uniform float uRipple;
 uniform float uFoam;
 uniform float uClear;
 uniform float uRain;
+uniform float uStreak;
+uniform vec2 uWindDir;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vHeight;
@@ -175,6 +177,14 @@ void main() {
   foam *= vnoise(p * 6.0 - uTime * 0.3) * near;
   col = mix(col, uCloudLight * 0.9, clamp(foam * 0.55 * uFoam, 0.0, 0.9));
 
+  // Storm winds tear foam into long streaks along the wind.
+  if (uStreak > 0.01) {
+    vec2 a = vec2(dot(p, uWindDir), dot(p, vec2(-uWindDir.y, uWindDir.x)));
+    float s = vnoise(a * vec2(0.12, 1.8)) * vnoise(a * vec2(0.05, 0.7) + 3.0);
+    float streak = smoothstep(0.32, 0.6, s) * (0.4 + 0.6 * max(crest + 0.4, 0.0));
+    col = mix(col, uCloudLight * 0.85, streak * uStreak * 0.6 * (0.2 + 0.8 * near) * aa);
+  }
+
   // Haze toward the horizon so the water meets the sky.
   col = mix(col, uHorizon, pow(smoothstep(mix(60.0, 4.0, uFog), mix(1100.0, 140.0, uFog), vDist), 0.8) * mix(0.9, 1.0, uFog));
 
@@ -195,6 +205,8 @@ export function createWater(shared, { segments = 400 } = {}) {
     uFoam: { value: 1 },
     uClear: { value: 0 },
     uRain: { value: 0 },
+    uStreak: { value: 0 },
+    uWindDir: { value: new THREE.Vector2(1, 0) },
   };
   const material = new THREE.ShaderMaterial({
     uniforms: { ...shared, ...own },

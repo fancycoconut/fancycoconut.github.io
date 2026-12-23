@@ -6,10 +6,11 @@ import { WEATHER_NAMES } from './weather.js';
 //   0              sea back to the weather's choice
 //   Q W E R T Y U  force weather (clear, fair, breezy, overcast, fog, rain, storm)
 //   P              weather back to automatic
+//   L              lightning strike now
 // Uses event.code because Option changes event.key on Mac.
 const WEATHER_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU'];
 
-export function installCheats({ sea, weather }) {
+export function installCheats({ sea, weather, lightning }) {
   const toast = document.createElement('div');
   toast.id = 'cheat-toast';
   toast.setAttribute('aria-hidden', 'true');
@@ -35,6 +36,9 @@ export function installCheats({ sea, weather }) {
     } else if (w >= 0) {
       weather.force(WEATHER_NAMES[w]);
       show(`Weather: ${WEATHER_NAMES[w]}`);
+    } else if (e.code === 'KeyL') {
+      lightning.strike();
+      show('Lightning');
     } else if (e.code === 'KeyP') {
       weather.force(null);
       show(`Weather: automatic (${weather.name})`);

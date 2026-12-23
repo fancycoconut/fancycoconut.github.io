@@ -71,6 +71,7 @@ Hold **Shift + Alt** (Shift + Option on Mac):
 | 0 | Sea back to automatic |
 | Q W E R T Y U | Weather: clear, fair, breezy, overcast, fog, rain, storm |
 | P | Weather back to automatic |
+| L | Lightning strike now |
 
 A small on-screen label shows what was forced. URL params do the same: `?sea=choppy`, `?weather=storm`. A forced sea state wins over the weather's choice until 0 hands it back.
 
@@ -79,4 +80,4 @@ A small on-screen label shows what was forced. URL params do the same: `?sea=cho
 1. **Sea states** ✅: presets, blending, wind drift, wave groups, sea cheats and `?sea=`. Shallow added as a seventh state.
 2. **Weather director** ✅: drives sea state, clouds, gloom, fog; weather cheats and `?weather=`. Rain and lightning amounts are already blended, ready for steps 3–4.
 3. **Rain** ✅: 9000 shader-animated streaks that lean with the wind (rain uses ~65%, storms all of them), expanding rain rings in the water shader, and small splashes on the raft deck.
-4. **Storm**: lightning, gusts, heavy foam.
+4. **Storm** ✅: lightning every 4–16 s (1–3 flickers, ~60% with a forked bolt on the horizon) that lights the clouds, their reflection and the raft; gusts that surge the wind, cloud speed, rain slant and spray; foam streaks along the wind and spray torn off crests. Shift+Alt+L strikes on demand.

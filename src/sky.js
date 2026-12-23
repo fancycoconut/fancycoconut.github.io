@@ -17,6 +17,8 @@ export function createSharedUniforms(config) {
     uCloudCover: { value: config.cloudCover },
     uCloudOffset: { value: new THREE.Vector2() },
     uFog: { value: 0 },
+    uFlash: { value: 0 },
+    uFlashDir: { value: new THREE.Vector3(0, 0.2, -1).normalize() },
   };
 }
 

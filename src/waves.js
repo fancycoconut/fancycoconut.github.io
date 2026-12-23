@@ -26,6 +26,12 @@ const WIND = [
   { angle: -100, steepness: 0.05, length: 1.9 },
 ];
 const SWELL_HEADING = 14; // degrees, world space
+
+// World direction the wind (and wind sea) is blowing towards.
+export function windDirection(windAngle, out) {
+  const a = (SWELL_HEADING * Math.PI) / 180 + windAngle;
+  return out.set(Math.cos(a), Math.sin(a));
+}
 const MAX_STEEPNESS = 0.85; // sum cap so crests never loop over
 
 let seed = 7;

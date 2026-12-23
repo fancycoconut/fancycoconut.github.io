@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { waterState } from './waves.js';
+import { waterState, windDirection, sampleWater } from './waves.js';
 import { createSharedUniforms, createSky } from './sky.js';
 import { createWater } from './water.js';
 import { DayCycle } from './daycycle.js';
@@ -12,6 +12,7 @@ import { SeaState } from './seaState.js';
 import { Reef } from './reef.js';
 import { Weather } from './weather.js';
 import { Rain } from './rain.js';
+import { Lightning } from './lightning.js';
 import { installCheats } from './cheats.js';
 
 const params = new URLSearchParams(location.search);
@@ -48,7 +49,6 @@ scene.add(water.mesh);
 const reef = new Reef(scene, shared, water.uniforms);
 const day = new DayCycle(scene, shared, water.uniforms);
 const weather = new Weather({ sea, shared, water: water.uniforms, initial: params.get('weather') });
-installCheats({ sea, weather });
 const splash = new Splash(scene);
 const clickables = new Clickables(camera, canvas, document.getElementById('tooltip'), document.getElementById('sr-links'));
 
@@ -57,6 +57,10 @@ const ctx = { scene, camera, splash, clickables, config: CONFIG, viewHalfWidth }
 
 const raft = new Raft(ctx);
 const rain = new Rain(scene, shared);
+const lightning = new Lightning(scene, shared);
+const windDir = water.uniforms.uWindDir.value;
+let sprayTimer = 0;
+installCheats({ sea, weather, lightning });
 const director = new VisitorDirector(ctx, CONFIG.visitors, visitorOverride);
 
 const PITCH = Math.atan2(CAM_HEIGHT, 28); // camera looks down this much
@@ -107,8 +111,8 @@ renderer.setAnimationLoop(() => {
   waterState.drift.x += CONFIG.drift.x * dt;
   waterState.drift.y += CONFIG.drift.z * dt;
   shared.uTime.value = waterState.time;
-  shared.uCloudOffset.value.x += CONFIG.cloudWind.x * weather.current.wind * dt;
-  shared.uCloudOffset.value.y += CONFIG.cloudWind.z * weather.current.wind * dt;
+  shared.uCloudOffset.value.x += CONFIG.cloudWind.x * (weather.windNow ?? 1) * dt;
+  shared.uCloudOffset.value.y += CONFIG.cloudWind.z * (weather.windNow ?? 1) * dt;
 
   day.update(timeOfDay);
   env.sunElevation = day.sunElevation;
@@ -123,9 +127,25 @@ renderer.setAnimationLoop(() => {
   water.uniforms.uFoam.value = sea.current.foam;
   water.uniforms.uClear.value = sea.current.shallow;
   reef.update(sea.current.shallow);
+  windDirection(sea.current.windAngle, windDir);
+  const storminess = THREE.MathUtils.clamp((sea.current.foam - 1.6) / 1.6, 0, 1);
+  water.uniforms.uStreak.value = storminess;
+  lightning.update(dt, weather.current.lightning);
 
   raft.update(dt, env);
-  rain.update(dt, weather.current.rain, weather.current.wind, raft, splash);
+  rain.update(dt, weather.current.rain, weather.windNow, windDir, raft, splash);
+
+  // Spray torn off wave crests in strong wind, more during gusts.
+  sprayTimer -= dt * storminess * weather.gust * 14;
+  while (sprayTimer <= 0) {
+    sprayTimer += 1;
+    const x = raft.root.position.x + (Math.random() - 0.3) * 30;
+    const z = -8 - Math.random() * 30;
+    const h = sampleWater(x, z).height;
+    if (h > waterState.amplitude * 0.35) {
+      splash.emit(x, h, z, 10, 1.4, 1.2, { x: windDir.x * 5 * weather.gust, z: windDir.y * 5 * weather.gust });
+    }
+  }
   water.uniforms.uRain.value = weather.current.rain;
   director.update(dt, env);
   splash.update(dt, shared.uCloudLight.value);

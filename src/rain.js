@@ -90,11 +90,13 @@ export class Rain {
   }
 
   // amount 0..1, wind multiplier from the weather.
-  update(dt, amount, wind, raft, splash) {
+  // windDir: unit vector the wind blows towards.
+  update(dt, amount, wind, windDir, raft, splash) {
     this.uniforms.uRain.value = amount;
     this.mesh.visible = amount > 0.01;
     if (!this.mesh.visible) return;
-    this.uniforms.uWind.value.set(-1.2 * wind, 0.3 * wind);
+    // Drops travel towards -uWind in the shader.
+    this.uniforms.uWind.value.copy(windDir).multiplyScalar(-1.4 * wind);
     this.uniforms.uColor.value.copy(this.shared.uCloudLight.value).multiplyScalar(0.9);
 
     // Drops landing on the raft deck.

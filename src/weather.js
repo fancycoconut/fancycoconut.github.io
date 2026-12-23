@@ -80,6 +80,14 @@ export class Weather {
     }
     const k = 1 - Math.exp(-dt / this.tau);
     for (const key in this.goal) this.current[key] += (this.goal[key] - this.current[key]) * k;
+
+    // Gusts: the wind surges now and then, much more in storms.
+    this.t = (this.t ?? 0) + dt;
+    const t = this.t;
+    const gustiness = this.current.lightning * 0.9 + Math.max(0, this.current.wind - 1.5) * 0.25;
+    const surge = Math.max(0, Math.sin(t * 0.37) + 0.6 * Math.sin(t * 0.91 + 1) + 0.25 * Math.sin(t * 2.3) - 0.4);
+    this.gust = 1 + gustiness * surge;
+    this.windNow = this.current.wind * this.gust;
   }
 
   // Applied after the day cycle has set its colours for this frame.
@@ -92,7 +100,7 @@ export class Weather {
     for (const c of [s.uZenith.value, s.uHorizon.value, s.uCloudLight.value, s.uCloudDark.value]) {
       const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
       grey.setRGB(l, l, l);
-      c.lerp(grey, gloom * 0.7).multiplyScalar(1 - gloom * 0.5);
+      c.lerp(grey, gloom * 0.7).multiplyScalar(1 - gloom * gloom * 0.7);
     }
     // Water loses its turquoise under a dark sky.
     for (const c of [this.water.uShallow.value, this.water.uDeep.value]) {
@@ -100,7 +108,7 @@ export class Weather {
       grey.setRGB(l * 0.8, l * 0.9, l);
       c.lerp(grey, gloom * 0.6).multiplyScalar(1 - gloom * 0.45);
     }
-    s.uSunVis.value *= 1 - Math.max(gloom * 0.85, fog * 0.8);
+    s.uSunVis.value *= Math.max(0, 1 - Math.max(gloom * 1.1, fog * 0.8));
     day.sunLight.intensity *= 1 - gloom * 0.7;
     day.hemi.intensity *= 1 - gloom * 0.3;
 
