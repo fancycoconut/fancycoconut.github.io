@@ -3,6 +3,8 @@
 //   ?speed=20     time multiplier for the day/night cycle
 //   ?day=60       day length in seconds
 //   ?visitors=5   seconds until the first visitor (and between visitors)
+//   ?landmarks=5  seconds until the first landmark (island, ship...) and between them
+//   ?landmark=volcano  always pick this landmark (island, iceberg, garbage, volcano, cruise, tanker)
 //   ?weather=rain force a weather (clear, fair, breezy, overcast, fog, rain, storm)
 //   ?sea=choppy   force a sea state (glassy, calm, normal, choppy, rough, storm, shallow)
 export const CONFIG = {
@@ -27,6 +29,15 @@ export const CONFIG = {
   visitors: {
     firstDelay: [35, 80],
     gap: [80, 220],
+  },
+
+  // Landmarks far out: islands, icebergs, a garbage patch, a sea volcano, ships (src/landmarks.js).
+  landmarks: {
+    // Super rare: roughly once a "month" of scene days (see dayLengthSeconds).
+    firstDelayDays: [10, 30],
+    gapDays: [25, 35],
+    distance: [110, 220],   // metres from the camera
+    crossSeconds: [100, 180],
   },
 
   maxPixelRatio: 2,
