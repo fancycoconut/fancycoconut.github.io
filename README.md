@@ -10,7 +10,7 @@ python3 -m http.server 8000   # then open http://localhost:8000
 
 Handy URL params: `?t=0.48` (start time: 0 sunrise, 0.25 noon, 0.5 sunset, 0.75 midnight), `?speed=20`, `?day=60`, `?visitors=5` (seconds until visitors appear), `?sea=choppy` (force a sea state: glassy, calm, normal, choppy, rough, storm, shallow), `?weather=fog` (force weather: clear, fair, breezy, overcast, fog, rain, storm).
 
-Cheat keys: hold Shift + Alt (Option on Mac) and press 1–7 to force a sea state (0 hands it back to the weather), Q W E R T Y U to force a weather (P for automatic), L for a lightning strike. See `plans/weather-and-sea-states.md`.
+Cheat keys: hold Shift + Alt (Option on Mac) and press 1–7 to force a sea state (0 hands it back to the weather), Q W E R T Y U to force a weather (P for automatic), L for a lightning strike, Z X C V B N to bring in a landmark (island, iceberg, garbage patch, volcano, cruise ship, tanker) and M to send it away. Landmarks are otherwise very rare: about one every 25–35 scene days (~2–3 hours of viewing). See `plans/weather-and-sea-states.md`.
 
 ## Configure
 

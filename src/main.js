@@ -14,6 +14,7 @@ import { Weather } from './weather.js';
 import { Rain } from './rain.js';
 import { Lightning } from './lightning.js';
 import { Mist } from './mist.js';
+import { Landmarks } from './landmarks.js';
 import { installCheats } from './cheats.js';
 
 const params = new URLSearchParams(location.search);
@@ -22,6 +23,7 @@ const dayLength = num('day', CONFIG.dayLengthSeconds);
 const speed = num('speed', 1);
 let timeOfDay = num('t', CONFIG.startTimeOfDay);
 const visitorOverride = num('visitors', 0);
+const landmarkOverride = num('landmarks', 0);
 const sea = new SeaState(params.get('sea'));
 
 const canvas = document.getElementById('scene');
@@ -62,8 +64,9 @@ const lightning = new Lightning(scene, shared);
 const mist = new Mist(scene, shared);
 const windDir = water.uniforms.uWindDir.value;
 let sprayTimer = 0;
-installCheats({ sea, weather, lightning });
 const director = new VisitorDirector(ctx, CONFIG.visitors, visitorOverride);
+const landmarks = new Landmarks(ctx, CONFIG.landmarks, dayLength, landmarkOverride, params.get('landmark'));
+installCheats({ sea, weather, lightning, landmarks, env: () => env });
 
 const PITCH = Math.atan2(CAM_HEIGHT, 28); // camera looks down this much
 // Where the raft sits on screen, in normalised coordinates (-1..1, 0 = centre).
@@ -153,6 +156,7 @@ renderer.setAnimationLoop(() => {
   }
   water.uniforms.uRain.value = weather.current.rain;
   director.update(dt, env);
+  landmarks.update(dt, env);
   splash.update(dt, shared.uCloudLight.value);
 
   // A gentle sway, as if the viewer is floating too.

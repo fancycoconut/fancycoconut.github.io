@@ -28,7 +28,48 @@ function buildBottle() {
     new THREE.MeshStandardMaterial({ color: '#a07a4a', roughness: 1 }),
   );
   cork.position.y = 0.215;
-  g.add(glass, paper, ribbon, cork);
+  // Thick glass at the base and lip.
+  const thick = new THREE.MeshPhysicalMaterial({ color: '#2f7a4c', roughness: 0.1, transparent: true, opacity: 0.75, clearcoat: 1 });
+  const punt = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.066, 0.012, 20), thick);
+  punt.position.y = -0.124;
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.027, 0.006, 6, 16), thick);
+  lip.rotation.x = Math.PI / 2;
+  lip.position.y = 0.195;
+  // The rolled-up letter: a scroll with a visible curl at its top edge.
+  const curl = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.006, 4, 12, Math.PI * 1.5),
+    new THREE.MeshStandardMaterial({ color: '#e4d3a8', roughness: 1 }));
+  curl.rotation.x = Math.PI / 2;
+  curl.position.y = 0.06;
+  // A faded paper label wrapped around the bottle.
+  const label = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.0715, 0.0715, 0.07, 20, 1, true, -0.9, 1.8),
+    new THREE.MeshStandardMaterial({ color: '#d9c48f', roughness: 1, side: THREE.DoubleSide }),
+  );
+  label.position.y = -0.05;
+  // String tied around the neck, with a loose end.
+  const twine = new THREE.MeshStandardMaterial({ color: '#8c6f45', roughness: 1 });
+  const knot = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.004, 4, 14), twine);
+  knot.rotation.x = Math.PI / 2;
+  knot.position.y = 0.15;
+  const end = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.026, 0.15, 0), new THREE.Vector3(0.05, 0.12, 0.01), new THREE.Vector3(0.06, 0.07, -0.01),
+  ]), 6, 0.003, 4), twine);
+  // A few barnacles and a strand of seaweed from long at sea.
+  const barnacleMat = new THREE.MeshStandardMaterial({ color: '#cfc8b8', roughness: 1 });
+  const barnacleGeo = new THREE.ConeGeometry(0.012, 0.012, 6);
+  for (let i = 0; i < 6; i++) {
+    const a = -1.2 + Math.random() * 0.9;
+    const b = new THREE.Mesh(barnacleGeo, barnacleMat);
+    const y = -0.12 + Math.random() * 0.08;
+    b.position.set(Math.cos(a) * 0.07, y, Math.sin(a) * 0.07);
+    b.lookAt(b.position.x * 2, y, b.position.z * 2);
+    b.rotateX(Math.PI / 2);
+    g.add(b);
+  }
+  const weed = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.07, -0.1, 0), new THREE.Vector3(0.1, -0.16, 0.03), new THREE.Vector3(0.09, -0.24, -0.02), new THREE.Vector3(0.12, -0.32, 0.02),
+  ]), 10, 0.006, 4), new THREE.MeshStandardMaterial({ color: '#4d6b2a', roughness: 0.8 }));
+  g.add(glass, paper, ribbon, cork, punt, lip, curl, label, knot, end, weed);
   g.rotation.z = Math.PI / 2;
   const outer = new THREE.Group();
   outer.add(g);
@@ -67,6 +108,7 @@ class Bottle {
   }
 
   dispose() {
+    this.mesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
     this.ctx.clickables.remove(this.mesh);
     this.ctx.scene.remove(this.mesh);
   }

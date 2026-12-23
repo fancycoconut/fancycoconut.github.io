@@ -1,5 +1,6 @@
 import { SEA_NAMES } from './seaState.js';
 import { WEATHER_NAMES } from './weather.js';
+import { LANDMARK_NAMES } from './landmarks.js';
 
 // Owner-only test keys. Hold Shift + Alt (Option on Mac), then:
 //   1-7            force sea state (glassy, calm, normal, choppy, rough, storm, shallow)
@@ -7,10 +8,13 @@ import { WEATHER_NAMES } from './weather.js';
 //   Q W E R T Y U  force weather (clear, fair, breezy, overcast, fog, rain, storm)
 //   P              weather back to automatic
 //   L              lightning strike now
+//   Z X C V B N    bring in a landmark now (island, iceberg, garbage, volcano, cruise, tanker)
+//   M              send the current landmark away
 // Uses event.code because Option changes event.key on Mac.
 const WEATHER_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU'];
+const LANDMARK_KEYS = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN'];
 
-export function installCheats({ sea, weather, lightning }) {
+export function installCheats({ sea, weather, lightning, landmarks, env }) {
   const toast = document.createElement('div');
   toast.id = 'cheat-toast';
   toast.setAttribute('aria-hidden', 'true');
@@ -27,6 +31,7 @@ export function installCheats({ sea, weather, lightning }) {
     if (!e.shiftKey || !e.altKey || e.ctrlKey || e.metaKey) return;
     const digit = /^Digit(\d)$/.exec(e.code)?.[1];
     const w = WEATHER_KEYS.indexOf(e.code);
+    const lm = LANDMARK_KEYS.indexOf(e.code);
     if (digit === '0') {
       sea.force(null);
       show(`Sea: automatic (${sea.target})`);
@@ -39,6 +44,12 @@ export function installCheats({ sea, weather, lightning }) {
     } else if (e.code === 'KeyL') {
       lightning.strike();
       show('Lightning');
+    } else if (lm >= 0 && LANDMARK_NAMES[lm]) {
+      landmarks.summon(LANDMARK_NAMES[lm], env());
+      show(`Landmark: ${LANDMARK_NAMES[lm]}`);
+    } else if (e.code === 'KeyM') {
+      landmarks.clear();
+      show('Landmark: cleared');
     } else if (e.code === 'KeyP') {
       weather.force(null);
       show(`Weather: automatic (${weather.name})`);
