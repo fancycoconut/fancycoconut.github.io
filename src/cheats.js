@@ -8,11 +8,11 @@ import { LANDMARK_NAMES } from './landmarks.js';
 //   Q W E R T Y U  force weather (clear, fair, breezy, overcast, fog, rain, storm)
 //   P              weather back to automatic
 //   L              lightning strike now
-//   Z X C V B N    bring in a landmark now (island, iceberg, garbage, volcano, cruise, tanker)
+//   Z X C V B      bring in a landmark now (island, iceberg, garbage, cruise, tanker)
 //   M              send the current landmark away
 // Uses event.code because Option changes event.key on Mac.
 const WEATHER_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU'];
-const LANDMARK_KEYS = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN'];
+const LANDMARK_KEYS = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB'];
 
 export function installCheats({ sea, weather, lightning, landmarks, env }) {
   const toast = document.createElement('div');

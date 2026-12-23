@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sampleWater } from './waves.js';
 
 // Big things far out on the water that drift into view and out again:
-// islands, icebergs, a garbage patch, a sea volcano, cruise ships and tankers.
+// islands, icebergs, a garbage patch, cruise ships and tankers.
 // One at a time, independent of the small visitors near the raft.
 //
 // Each kind: { id, weight, canAppear(env), build() -> { group, size, speed?, bob?, update?(t, env, pos, dt) } }
@@ -520,139 +520,6 @@ function garbagePatch() {
   };
 }
 
-// ---------- volcano ----------
-
-function volcano() {
-  const g = new THREE.Group();
-  const seed = rand(0, 20);
-  const h = rand(34, 48);
-  const base = rand(40, 52);
-  const rim = rand(6, 9);
-
-  // Cone from a profile: concave flanks, a lip at the rim, a dip into the crater.
-  const prof = [];
-  for (let i = 0; i <= 24; i++) {
-    const u = i / 24;
-    const r = rim + (base - rim) * Math.pow(1 - u, 1.8);
-    prof.push(new THREE.Vector2(r, u * h - 2));
-  }
-  prof.push(new THREE.Vector2(rim * 0.85, h - 0.5), new THREE.Vector2(rim * 0.6, h - 4));
-  const coneGeo = new THREE.LatheGeometry(prof, 64);
-  // Ridges and gullies running down the flanks.
-  const p = coneGeo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const a = Math.atan2(z, x);
-    const gully = Math.sin(a * 13 + seed) * 0.05 + Math.sin(a * 29 + seed * 2) * 0.025 + noise3(x * 0.15, y * 0.15, z * 0.15, seed) * 0.06;
-    const k = 1 + gully * smooth(y, 2, h * 0.9);
-    p.setXYZ(i, x * k, y, z * k);
-  }
-  coneGeo.computeVertexNormals();
-  const basalt = new THREE.Color('#2a2422'), ash = new THREE.Color('#6a625c'), ochre = new THREE.Color('#8a5a32'), green = new THREE.Color('#3f5a2a'), scorch = new THREE.Color('#3a1a12');
-  paint(coneGeo, (x, y, z, n, out) => {
-    const u = y / h;
-    out.lerpColors(basalt, ash, smooth(u, 0.3, 0.8) * 0.7 + noise3(x * 0.3, y * 0.3, z * 0.3, seed) * 0.2);
-    out.lerp(green, smooth(0.35 - u, 0, 0.25) * 0.6 * (noise3(x * 0.2, y, z * 0.2, seed + 1) > 0 ? 1 : 0.3));
-    out.lerp(ochre, smooth(u, 0.85, 0.97) * 0.6);
-    if (u > 0.97) out.lerp(scorch, 0.7);
-  });
-  const cone = new THREE.Mesh(coneGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
-  g.add(cone, surfRing(base * 1.02, base * 1.02, 3));
-
-  // Glowing crater lake.
-  const lavaMat = new THREE.MeshBasicMaterial({ color: '#ff5a1a' });
-  const crater = new THREE.Mesh(new THREE.CircleGeometry(rim * 0.7, 24), lavaMat);
-  crater.rotation.x = -Math.PI / 2;
-  crater.position.y = h - 3.5;
-  g.add(crater);
-
-  // Lava rivers: tubes that follow the flank down to the sea, glowing brighter at night.
-  const radiusAt = (y) => { const u = THREE.MathUtils.clamp((y + 2) / h, 0, 1); return rim + (base - rim) * Math.pow(1 - u, 1.8); };
-  const lavaFlows = [];
-  const flows = 2 + Math.floor(Math.random() * 2);
-  for (let i = 0; i < flows; i++) {
-    const a0 = Math.PI / 2 + rand(-0.7, 0.7); // towards the viewer (+z)
-    const pts = [];
-    for (let j = 0; j <= 20; j++) {
-      const u = j / 20;
-      const y = (h - 1) * (1 - u) + 0.2;
-      const a = a0 + Math.sin(u * 5 + i) * 0.08;
-      const rr = radiusAt(y) + 0.6;
-      pts.push(new THREE.Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr));
-    }
-    const curve = new THREE.CatmullRomCurve3(pts);
-    const mat = new THREE.MeshBasicMaterial({ color: '#ff6a20', transparent: true, opacity: 0.5 });
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, rand(0.6, 1.1), 5), mat);
-    g.add(tube);
-    lavaFlows.push({ mat, end: pts[pts.length - 1] });
-  }
-
-  const glow = new THREE.PointLight('#ff6020', 0, 160, 1.4);
-  glow.position.y = h + 4;
-  g.add(glow);
-
-  // Ash plume and steam where lava meets the sea, from soft billboards.
-  const puffs = [];
-  const mkPuff = (color, kind, i, n) => {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color, transparent: true, depthWrite: false }));
-    s.userData = { age: i / n, kind, spin: rand(-0.3, 0.3), off: rand(0, 6) };
-    s.material.rotation = rand(0, 6);
-    g.add(s);
-    puffs.push(s);
-  };
-  for (let i = 0; i < 40; i++) mkPuff('#5a5450', 'ash', i, 40);
-  for (const f of lavaFlows) for (let i = 0; i < 8; i++) { mkPuff('#f4f4f4', 'steam', i, 8); puffs[puffs.length - 1].userData.at = f.end; }
-
-  // Lava bombs flung out of the crater now and then.
-  const bombMat = new THREE.MeshBasicMaterial({ color: '#ffb040' });
-  const bombs = [];
-  for (let i = 0; i < 10; i++) {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.5, 6, 5), bombMat);
-    b.visible = false;
-    b.userData = { t: -rand(0, 8) };
-    g.add(b);
-    bombs.push(b);
-  }
-
-  return {
-    group: g,
-    size: base + 30,
-    update(t, env, pos, dt) {
-      const pulse = 0.8 + Math.sin(t * 1.3) * 0.12 + Math.sin(t * 3.7) * 0.08;
-      glow.intensity = (800 + 3500 * env.night) * pulse;
-      lavaMat.color.setHSL(0.05, 1, 0.45 + 0.12 * pulse);
-      for (const f of lavaFlows) f.mat.opacity = 0.45 + 0.5 * env.night;
-      const wind = 0.55;
-      for (const s of puffs) {
-        const u = s.userData;
-        u.age = (u.age + dt / (u.kind === 'ash' ? 45 : 9)) % 1;
-        const a = u.age;
-        if (u.kind === 'ash') {
-          s.position.set(a * a * 60 * wind + Math.sin(a * 9 + u.off) * 3, h + a * 70, Math.cos(a * 7 + u.off) * 4);
-          s.scale.setScalar(8 + a * 34);
-          s.material.opacity = 0.9 * Math.sin(Math.PI * Math.min(1, a * 1.15));
-          // Underlit orange near the crater at night.
-          s.material.color.setRGB(0.36, 0.33, 0.31).lerp(new THREE.Color(1, 0.4, 0.15), env.night * Math.max(0, 1 - a * 3) * 0.8);
-        } else {
-          s.position.set(u.at.x + Math.sin(u.off) * 2, 1 + a * 14, u.at.z + Math.cos(u.off) * 2);
-          s.scale.setScalar(3 + a * 10);
-          s.material.opacity = 0.55 * Math.sin(Math.PI * a);
-        }
-        s.material.rotation += u.spin * dt;
-      }
-      for (const b of bombs) {
-        const u = b.userData;
-        u.t += dt;
-        if (u.t < 0) { b.visible = false; continue; }
-        if (!u.v) u.v = new THREE.Vector3(rand(-6, 6), rand(14, 22), rand(-6, 6));
-        b.visible = true;
-        b.position.set(u.v.x * u.t, h + u.v.y * u.t - 4.9 * u.t * u.t, u.v.z * u.t);
-        if (b.position.y < h * 0.6 && u.t > 1) { u.t = -rand(3, 10); u.v = null; }
-      }
-    },
-  };
-}
-
 // ---------- ships ----------
 
 // A lofted hull: stations along x, U-shaped sections, a raked bow and a squared stern.
@@ -1051,14 +918,13 @@ const KINDS = [
   { id: 'island', weight: 3, canAppear: (env) => env.weather !== 'storm', build: island },
   { id: 'iceberg', weight: 1.5, canAppear: () => true, build: iceberg },
   { id: 'garbage', weight: 1, canAppear: () => true, build: garbagePatch },
-  { id: 'volcano', weight: 1, canAppear: () => true, build: volcano },
   { id: 'cruise', weight: 2, canAppear: (env) => env.weather !== 'storm', build: cruiseShip },
   { id: 'tanker', weight: 2, canAppear: () => true, build: tanker },
 ];
 export const LANDMARK_NAMES = KINDS.map((k) => k.id);
 
 export class Landmarks {
-  // force: optional landmark id to always pick (for testing, ?landmark=volcano).
+  // force: optional landmark id to always pick (for testing, ?landmark=iceberg).
   // Timers count in scene days (dayLength seconds each): landmarks are rare, about once a month.
   constructor(ctx, config, dayLength, overrideSeconds, force) {
     this.ctx = ctx;
