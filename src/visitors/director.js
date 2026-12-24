@@ -4,12 +4,23 @@ const rand = ([a, b]) => a + Math.random() * (b - a);
 
 // Brings in one visitor at a time, rarely. The timer only runs while the ocean is empty.
 export class VisitorDirector {
-  constructor(ctx, config, overrideSeconds) {
+  // force: always pick this visitor (?visitor=dolphins).
+  constructor(ctx, config, overrideSeconds, force) {
     this.ctx = ctx;
     this.gap = overrideSeconds ? [overrideSeconds, overrideSeconds] : config.gap;
     this.wait = overrideSeconds || rand(config.firstDelay);
     this.active = null;
     this.lastId = null;
+    this.force = VISITORS.find((v) => v.id === force);
+  }
+
+  // Cheat: bring a visitor now, replacing any current one.
+  summon(id, env) {
+    const kind = VISITORS.find((v) => v.id === id);
+    if (!kind) return;
+    this.active?.dispose();
+    this.lastId = kind.id;
+    this.active = kind.create(this.ctx, env);
   }
 
   update(dt, env) {
@@ -24,7 +35,7 @@ export class VisitorDirector {
     this.wait -= dt;
     if (this.wait > 0) return;
 
-    const options = VISITORS.filter((v) => v.canAppear(env));
+    const options = this.force ? [this.force] : VISITORS.filter((v) => v.canAppear(env));
     if (!options.length) { this.wait = 10; return; }
     const weights = options.map((v) => v.weight * (v.id === this.lastId ? 0.25 : 1));
     let r = Math.random() * weights.reduce((a, b) => a + b, 0);

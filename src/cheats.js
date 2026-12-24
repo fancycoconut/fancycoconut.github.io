@@ -1,6 +1,6 @@
 import { SEA_NAMES } from './seaState.js';
 import { WEATHER_NAMES } from './weather.js';
-import { LANDMARK_NAMES } from './landmarks.js';
+import { LANDMARK_NAMES } from './landmarks/index.js';
 import { GUEST_NAMES } from './guests/index.js';
 
 // Owner-only test keys. Hold Shift + Alt (Option on Mac), then:
@@ -10,16 +10,18 @@ import { GUEST_NAMES } from './guests/index.js';
 //   P              weather back to automatic
 //   L              lightning strike now
 //   Z X C V B      bring in a landmark now (island, iceberg, garbage, cruise, tanker)
+//   N O            the same for the plane and the UFO
 //   M              send the current landmark away
 //   G J K          bring a guest aboard now (gull, mermaid, tiger)
 //   H              send the current guest away
+//   9              bring a pod of dolphins now (a digit: browsers claim Alt+D, and Firefox Alt+S)
 //   F              close-up camera on the raft (press again to go back)
 // Uses event.code because Option changes event.key on Mac.
 const WEATHER_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU'];
-const LANDMARK_KEYS = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB'];
+const LANDMARK_KEYS = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyO'];
 const GUEST_KEYS = ['KeyG', 'KeyJ', 'KeyK'];
 
-export function installCheats({ sea, weather, lightning, landmarks, guests, view, env }) {
+export function installCheats({ sea, weather, lightning, landmarks, guests, director, view, env }) {
   const toast = document.createElement('div');
   toast.id = 'cheat-toast';
   toast.setAttribute('aria-hidden', 'true');
@@ -59,6 +61,9 @@ export function installCheats({ sea, weather, lightning, landmarks, guests, view
     } else if (gu >= 0) {
       guests.summon(GUEST_NAMES[gu], env());
       show(`Guest: ${GUEST_NAMES[gu]}`);
+    } else if (e.code === 'Digit9') {
+      director.summon('dolphins', env());
+      show('Visitor: dolphins');
     } else if (e.code === 'KeyF') {
       view.close = !view.close;
       show(view.close ? 'Camera: close-up' : 'Camera: normal');
