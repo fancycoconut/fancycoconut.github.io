@@ -96,9 +96,20 @@ export function sailTexture() {
   for (let x = 128; x < 512; x += 128) {
     g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 6, 512); g.stroke();
   }
+  // A folded hem all round, stitched down
+  g.strokeStyle = 'rgba(120,95,60,0.45)';
+  g.lineWidth = 22;
+  g.strokeRect(0, 0, 512, 512);
+  g.strokeStyle = 'rgba(70,50,30,0.7)';
+  g.setLineDash([6, 5]);
+  g.lineWidth = 1.5;
+  g.strokeRect(14, 14, 484, 484);
+  g.setLineDash([]);
   // Weather stains
   for (let i = 0; i < 14; i++) {
-    const grd = g.createRadialGradient(rand(0, 512), rand(200, 512), 0, rand(0, 512), rand(250, 512), rand(40, 140));
+    const x = rand(0, 512);
+    const y = rand(200, 512);
+    const grd = g.createRadialGradient(x, y, 0, x, y, rand(40, 140));
     grd.addColorStop(0, 'rgba(90,70,40,0.18)');
     grd.addColorStop(1, 'rgba(90,70,40,0)');
     g.fillStyle = grd;

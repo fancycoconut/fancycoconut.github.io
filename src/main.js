@@ -118,7 +118,7 @@ watchDpr();
 resize();
 
 const clock = new THREE.Clock();
-const env = { sunElevation: 0, night: 0, rising: false, shallow: 0, weather: weather.name };
+const env = { sunElevation: 0, night: 0, rising: false, shallow: 0, weather: weather.name, wind: 1 };
 const sway = new THREE.Quaternion();
 const swayEuler = new THREE.Euler();
 
@@ -140,6 +140,7 @@ renderer.setAnimationLoop(() => {
   weather.update(dt, env);
   weather.apply(day, scene);
   env.weather = weather.name;
+  env.wind = weather.windNow;
   sea.update(dt);
   env.shallow = sea.current.shallow;
   water.uniforms.uAmp.value = waterState.amplitude;
