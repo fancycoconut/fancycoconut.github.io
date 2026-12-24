@@ -3,7 +3,7 @@
 //   ?speed=20     time multiplier for the day/night cycle
 //   ?day=60       day length in seconds
 //   ?visitors=5   seconds until the first visitor (and between visitors)
-//   ?visitor=dolphins  always pick this visitor (bottle, gulls, dolphins, flying-fish)
+//   ?visitor=dolphins  always pick this visitor (bottle, gulls, dolphins, flying-fish, whale)
 //   ?landmarks=5  seconds until the first landmark (island, ship...) and between them
 //   ?landmark=iceberg  always pick this landmark (island, iceberg, garbage, cruise, tanker, plane, ufo)
 //   ?weather=rain force a weather (clear, fair, breezy, overcast, fog, rain, storm)
@@ -30,7 +30,7 @@ export const CONFIG = {
   cloudCover: 0.38,     // starting cloud cover; the weather takes over from here (src/weather.js)
   cloudWind: { x: 0.004, z: 0.0015 },
 
-  // Visitors (bottles, gulls, dolphins, fish) are rare, like the real open ocean.
+  // Visitors (bottles, gulls, dolphins, fish, a whale) are rare, like the real open ocean.
   // Timers only run while nothing else is visiting.
   visitors: {
     firstDelay: [35, 80],

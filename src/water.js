@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SKY_UNIFORMS, NOISE, SKY_FUNCS } from './glsl.js';
 import { WAVE_COUNT, waveUniformValue, waterState } from './waves.js';
 import { MAX_FOAM_PATCHES } from './hullFoam.js';
+import { MAX_WAKES } from './wakes.js';
 
 // A grid that is dense near the raft and sparse toward the horizon.
 function buildGrid(segments, radius) {
@@ -153,6 +154,8 @@ uniform vec4 uRaft;      // x, z, cos(yaw), sin(yaw)
 uniform vec2 uRaftHalf;  // half length, half width
 uniform float uRaftSurge; // how hard water is working against the hull
 uniform vec4 uFoamPatches[${MAX_FOAM_PATCHES}]; // x, z (water space), age 0..1, strength
+uniform int uWakeCount;
+uniform vec4 uWakes[${MAX_WAKES}]; // x, z (water space), radius, foam density (below 0: a slick)
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vHeight;
@@ -160,6 +163,21 @@ varying float vFold;
 varying float vDist;
 
 ${RIPPLES}
+// What big animals leave on the water: x is foam, y how far a slick has smoothed the ripples.
+vec2 wakesAt(vec2 p) {
+  vec2 wake = vec2(0.0);
+  if (uWakeCount == 0) return wake;
+  float holes = 0.62 + 0.45 * vnoise(p * 1.7) + 0.3 * vnoise(p * 4.3); // it opens up as it thins
+  float ragged = 0.55 + 0.5 * vnoise(p * 0.9 + uTime * 0.15) + 0.45 * vnoise(p * 2.7 - uTime * 0.2);
+  for (int i = 0; i < uWakeCount; i++) {
+    vec4 w = uWakes[i];
+    float r = length(p - w.xy) / (w.z * ragged);
+    if (r > 1.0) continue;
+    wake = max(wake, w.w > 0.0 ? vec2(w.w * holes * smoothstep(1.0, 0.4, r), 0.0) : vec2(0.0, -w.w * smoothstep(1.0, 0.7, r)));
+  }
+  return wake;
+}
+
 // Foam lace: bubbles gather along the edges of cells, leaving open holes.
 float cellEdge(vec2 p) {
   vec2 i = floor(p);
@@ -230,6 +248,8 @@ void main() {
   // Small wind waves on top of the big ones, rougher in gusty patches.
   vec3 ch = chop(p, px, 6);
   float gusts = 0.65 + 0.7 * vnoise(p * 0.045 + uTime * 0.05);
+  vec2 wake = wakesAt(p);
+  gusts *= 1.0 - 0.75 * wake.y;
   vec3 n = normalize(normalize(vNormal) - vec3(ch.x, 0.0, ch.y) * 0.105 * uRipple * gusts);
 
   if (uRain > 0.01) {
@@ -301,7 +321,7 @@ void main() {
     // The hull blocks sky light, which seats the raft in the water.
     col *= 1.0 - 0.5 * exp(-max(hull, 0.0) * 5.0);
   }
-  density = clamp(max(density, hullFoam), 0.0, 1.0);
+  density = clamp(max(max(density * (1.0 - wake.y), hullFoam), wake.x), 0.0, 1.0);
 
   float foam = 0.0;
   if (density > 0.08) {
@@ -341,6 +361,8 @@ export function createWater(shared, { segments = 400 } = {}) {
     uRaft: { value: new THREE.Vector4(0, 0, 1, 0) },
     uRaftHalf: { value: new THREE.Vector2(1, 1) },
     uRaftSurge: { value: 0 },
+    uWakeCount: { value: 0 },
+    uWakes: { value: Array.from({ length: MAX_WAKES }, () => new THREE.Vector4()) },
     uFoamPatches: { value: Array.from({ length: MAX_FOAM_PATCHES }, () => new THREE.Vector4()) },
   };
   const material = new THREE.ShaderMaterial({

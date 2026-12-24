@@ -7,6 +7,7 @@ import { DayCycle } from './daycycle.js';
 import { Splash } from './splash.js';
 import { Raft } from './raft.js';
 import { HullFoam } from './hullFoam.js';
+import { Wakes } from './wakes.js';
 import { Clickables } from './interaction.js';
 import { VisitorDirector } from './visitors/director.js';
 import { SeaState } from './seaState.js';
@@ -59,7 +60,8 @@ const splash = new Splash(scene);
 const clickables = new Clickables(camera, canvas, document.getElementById('tooltip'), document.getElementById('sr-links'));
 
 const viewHalfWidth = (z) => Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * Math.abs(z);
-const ctx = { scene, camera, renderer, splash, clickables, config: CONFIG, viewHalfWidth };
+const wakes = new Wakes(water.uniforms);
+const ctx = { scene, camera, renderer, splash, wakes, clickables, config: CONFIG, viewHalfWidth };
 
 const raft = new Raft(ctx);
 const hullFoam = new HullFoam(water.uniforms, raft);
@@ -111,7 +113,7 @@ watchDpr();
 resize();
 
 const clock = new THREE.Clock();
-const env = { sunElevation: 0, night: 0, rising: false, weather: weather.name };
+const env = { sunElevation: 0, night: 0, rising: false, shallow: 0, weather: weather.name };
 const sway = new THREE.Quaternion();
 const swayEuler = new THREE.Euler();
 
@@ -134,6 +136,7 @@ renderer.setAnimationLoop(() => {
   weather.apply(day, scene);
   env.weather = weather.name;
   sea.update(dt);
+  env.shallow = sea.current.shallow;
   water.uniforms.uAmp.value = waterState.amplitude;
   water.uniforms.uRipple.value = sea.current.ripple;
   water.uniforms.uFoam.value = sea.current.foam;
@@ -165,6 +168,7 @@ renderer.setAnimationLoop(() => {
   }
   water.uniforms.uRain.value = weather.current.rain;
   director.update(dt, env);
+  wakes.update(dt);
   landmarks.update(dt, env);
   guests.update(dt, env);
   splash.update(dt, shared.uCloudLight.value);

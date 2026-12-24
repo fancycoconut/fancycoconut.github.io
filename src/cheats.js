@@ -14,6 +14,7 @@ import { GUEST_NAMES } from './guests/index.js';
 //   M              send the current landmark away
 //   G J K          bring a guest aboard now (gull, mermaid, tiger)
 //   H              send the current guest away
+//   8              bring a whale now
 //   9              bring a pod of dolphins now (a digit: browsers claim Alt+D, and Firefox Alt+S)
 //   F              close-up camera on the raft (press again to go back)
 // Uses event.code because Option changes event.key on Mac.
@@ -61,6 +62,9 @@ export function installCheats({ sea, weather, lightning, landmarks, guests, dire
     } else if (gu >= 0) {
       guests.summon(GUEST_NAMES[gu], env());
       show(`Guest: ${GUEST_NAMES[gu]}`);
+    } else if (e.code === 'Digit8') {
+      director.summon('whale', env());
+      show('Visitor: whale');
     } else if (e.code === 'Digit9') {
       director.summon('dolphins', env());
       show('Visitor: dolphins');
