@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Sculpt, furCoat } from '../guests/sculpt.js';
+import { foil } from './foil.js';
 
 // The dolphin itself: one skinned mesh, head towards +x, about 2.3 m long, origin mid-body.
 // The body is sculpted; the fins are thin foils with crisp edges, joined into the same mesh.
@@ -26,28 +27,6 @@ function sculpt() {
   s.ellipsoid([0.43, -0.1, 0.12], [0.1, 0.04, 0.05], { ...o(0.05), mirror: true }); // flipper roots
   s.ellipsoid([0.6, 0.158, 0], [0.018, 0.012, 0.02], { sub: true, k: 0.012 }); // blowhole
   return s;
-}
-
-// A fin: at(u) gives the leading and trailing edge, thickness, and which way the thickness points.
-function foil(at, stations = 18) {
-  const HALF = [[0, 0], [0.025, 0.42], [0.1, 0.8], [0.25, 1], [0.45, 0.88], [0.7, 0.46], [0.9, 0.12], [1, 0]];
-  const ring = [...HALF.map(([c, t]) => [c, t]), ...HALF.slice(1, -1).reverse().map(([c, t]) => [c, -t])];
-  const pos = [], idx = [], n = ring.length;
-  for (let i = 0; i <= stations; i++) {
-    const { le, te, thick, up } = at(i / stations);
-    for (const [c, t] of ring) for (let k = 0; k < 3; k++) pos.push(le[k] + (te[k] - le[k]) * c + up[k] * t * thick);
-    if (i < stations) for (let j = 0; j < n; j++) {
-      const a = i * n + j, b = i * n + ((j + 1) % n);
-      idx.push(a, b, a + n, b, b + n, a + n);
-    }
-  }
-  // Make the faces point outward whichever way this fin was laid out: a closed fin has positive volume.
-  let vol = 0;
-  const v = (i) => new THREE.Vector3().fromArray(pos, i * 3);
-  const o = v(0);
-  for (let i = 0; i < idx.length; i += 3) vol += v(idx[i]).sub(o).dot(v(idx[i + 1]).sub(o).cross(v(idx[i + 2]).sub(o)));
-  if (vol < 0) idx.reverse();
-  return { pos, idx };
 }
 
 const dorsal = () => foil((u) => ({

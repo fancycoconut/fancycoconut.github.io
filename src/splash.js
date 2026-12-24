@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const MAX = 3600;
+const MAX = 5000; // a breaching whale throws up over 2000 at once
 const DROP = 0;
 const MIST = 1;
 const JETS = 6;

@@ -29,6 +29,23 @@ function smin(a, b, k) {
 }
 function smax(a, b, k) { return -smin(-a, -b, k); }
 
+// Run a generator to its end, a few milliseconds per animation frame; resolves to what it returns.
+export function runOverFrames(steps, budgetMs = 5) {
+  return new Promise((resolve, reject) => {
+    const run = () => {
+      try {
+        const t0 = performance.now();
+        while (performance.now() - t0 < budgetMs) {
+          const r = steps.next();
+          if (r.done) { resolve(r.value); return; }
+        }
+        requestAnimationFrame(run);
+      } catch (err) { reject(err); }
+    };
+    requestAnimationFrame(run);
+  });
+}
+
 class Prim {
   constructor(opts) {
     this.k = opts.k ?? 0.03;
@@ -135,20 +152,7 @@ export class Sculpt {
 
   // ...or a few milliseconds per animation frame, so the scene keeps moving.
   buildAsync(opts, budgetMs = 5) {
-    const steps = this.steps(opts);
-    return new Promise((resolve, reject) => {
-      const run = () => {
-        try {
-          const t0 = performance.now();
-          while (performance.now() - t0 < budgetMs) {
-            const r = steps.next();
-            if (r.done) { resolve(r.value); return; }
-          }
-          requestAnimationFrame(run);
-        } catch (err) { reject(err); }
-      };
-      requestAnimationFrame(run);
-    });
+    return runOverFrames(this.steps(opts), budgetMs);
   }
 
   *steps({ min, max, cell, bones, ao = 0.02, skinBlur = 0.03, regionBlur = 0.012, furScale }) {
@@ -315,6 +319,8 @@ const hashString = (str) => { let h = 0; for (let i = 0; i < str.length; i++) h 
 // skeleton may be null for a plain mesh (then rootBone is ignored).
 //   physical  extra MeshPhysicalMaterial settings (iridescence, clearcoat...) instead of a standard material
 //   bump      coatGLSL also defines `float coatHeight(vec3 p, vec4 region)`, a bump map in metres
+//             bump: 'slope' takes `vec2 coatSlope(vec3 p, vec4 region)` instead, the height's change per
+//             pixel across and up the screen: smoother for fine patterns whose slope is known
 //   rimColor  tint of the grazing light (warm for skin)
 //   physicalGLSL  code run once the physical material is set up; coat() may set the global coatMask for it
 export function furCoat(geometry, skeleton, rootBone, {
@@ -373,11 +379,11 @@ export function furCoat(geometry, skeleton, rootBone, {
       if (bump) {
         sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           {
-            float hgt = coatHeight(vRest, vRegion);
+            ${bump === 'slope' ? 'vec2 slope = coatSlope(vRest, vRegion);' : 'float hgt = coatHeight(vRest, vRegion); vec2 slope = vec2(dFdx(hgt), dFdy(hgt));'}
             vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
             vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
             float det = dot(sx, r1);
-            vec3 grad = sign(det) * (dFdx(hgt) * r1 + dFdy(hgt) * r2);
+            vec3 grad = sign(det) * (slope.x * r1 + slope.y * r2);
             normal = normalize(abs(det) * normal - grad);
           }`);
       }
