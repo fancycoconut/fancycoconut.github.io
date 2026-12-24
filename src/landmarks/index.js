@@ -1,4 +1,5 @@
 import { SkyLight } from '../skylight.js';
+import { SavedWait } from '../savedWait.js';
 import { SHARED_TEXTURES, rand } from './util.js';
 import { island } from './island.js';
 import { iceberg } from './iceberg.js';
@@ -40,7 +41,8 @@ export class Landmarks {
     this.force = KINDS.find((k) => k.id === force);
     const days = (range) => range.map((d) => d * dayLength);
     this.gap = overrideSeconds ? [overrideSeconds, overrideSeconds] : days(config.gapDays);
-    this.wait = overrideSeconds || rand(...days(config.firstDelayDays));
+    this.savedWait = overrideSeconds ? null : new SavedWait('landmarks', dayLength);
+    this.wait = overrideSeconds || (this.savedWait.load() ?? rand(...days(config.firstDelayDays)));
     this.active = null;
     this.lastId = null;
     // Soft light from the whole sky: the sun is always behind these, so the side we see is in shade.
@@ -69,6 +71,7 @@ export class Landmarks {
       for (const k of options) { r -= k.weight; if (r <= 0) { kind = k; break; } }
     }
     this.lastId = kind.id;
+    this.savedWait?.clear();
 
     const item = kind.build();
     const z = -rand(...(item.distance ?? this.config.distance)) * (item.far ?? 1);
@@ -95,6 +98,7 @@ export class Landmarks {
     const a = this.active;
     if (!a) {
       this.wait -= dt;
+      this.savedWait?.track(dt, this.wait);
       if (this.wait <= 0) this.spawn(env);
       return;
     }

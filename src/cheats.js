@@ -16,13 +16,17 @@ import { GUEST_NAMES } from './guests/index.js';
 //   H              send the current guest away
 //   8              bring a whale now
 //   9              bring a pod of dolphins now (a digit: browsers claim Alt+D, and Firefox Alt+S)
+//   - (minus)      shallow water with the sunken pirate ship
 //   F              close-up camera on the raft (press again to go back)
 // Uses event.code because Option changes event.key on Mac.
 const WEATHER_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU'];
 const LANDMARK_KEYS = ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyO'];
 const GUEST_KEYS = ['KeyG', 'KeyJ', 'KeyK'];
 
-export function installCheats({ sea, weather, lightning, landmarks, guests, director, view, env }) {
+// The number row's minus, the numpad's, or wherever else the keyboard layout puts it.
+const isMinus = (e) => e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-' || e.key === '_';
+
+export function installCheats({ sea, weather, lightning, landmarks, guests, director, reef, view, env }) {
   const toast = document.createElement('div');
   toast.id = 'cheat-toast';
   toast.setAttribute('aria-hidden', 'true');
@@ -68,6 +72,10 @@ export function installCheats({ sea, weather, lightning, landmarks, guests, dire
     } else if (e.code === 'Digit9') {
       director.summon('dolphins', env());
       show('Visitor: dolphins');
+    } else if (isMinus(e)) {
+      sea.force('shallow');
+      reef.summonWreck();
+      show('Sea: shallow, with a shipwreck');
     } else if (e.code === 'KeyF') {
       view.close = !view.close;
       show(view.close ? 'Camera: close-up' : 'Camera: normal');

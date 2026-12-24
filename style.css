@@ -15,7 +15,7 @@ html, body {
   touch-action: none;
 }
 
-#tooltip {
+#tooltip, .scene-label {
   position: fixed;
   pointer-events: none;
   padding: 6px 10px;
@@ -30,7 +30,8 @@ html, body {
   white-space: nowrap;
   backdrop-filter: blur(4px);
 }
-#tooltip.show { opacity: 1; }
+.scene-label { transform: translate(-50%, calc(-100% - 6px)); }
+#tooltip.show, .scene-label.show { opacity: 1; }
 
 .sr-only {
   position: absolute;

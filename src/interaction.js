@@ -11,6 +11,7 @@ export class Clickables {
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     this.hovered = null;
+    this.hinted = null;
     this.down = null;
 
     canvas.addEventListener('pointermove', (e) => this.move(e));
@@ -34,6 +35,7 @@ export class Clickables {
     if (!item) return;
     item.link.remove();
     if (this.hovered === object) this.setHover(null);
+    if (this.hinted === object) this.setHinted(null);
     this.items.delete(object);
   }
 
@@ -55,17 +57,31 @@ export class Clickables {
     this.setHover(this.pick(e));
   }
 
+  // Lights an object up as if hovered, without the pointer being on it.
+  setHinted(object) {
+    const previous = this.hinted;
+    this.hinted = object;
+    this.refreshHighlight(previous);
+    this.refreshHighlight(object);
+  }
+
+  refreshHighlight(object) {
+    if (!object) return;
+    this.items.get(object)?.onHover?.(object === this.hovered || object === this.hinted);
+  }
+
   setHover(object) {
     if (object === this.hovered) {
       if (object && this.lastEvent) this.placeTooltip(this.lastEvent);
       return;
     }
-    if (this.hovered) this.items.get(this.hovered)?.onHover?.(false);
+    const previous = this.hovered;
     this.hovered = object;
+    this.refreshHighlight(previous);
+    this.refreshHighlight(object);
     const item = object && this.items.get(object);
     this.canvas.style.cursor = item ? 'pointer' : '';
     if (item) {
-      item.onHover?.(true);
       this.tooltip.textContent = item.label;
       this.tooltip.classList.add('show');
       if (this.lastEvent) this.placeTooltip(this.lastEvent);

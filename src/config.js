@@ -10,6 +10,7 @@
 //   ?guests=5     seconds until the first special guest (gull, mermaid, tiger) and between them
 //   ?guest=tiger  always pick this guest (gull, mermaid, tiger)
 //   ?closeup      start with the close-up camera on the raft (cheat key Shift+Alt+F)
+//   ?wreck        put the sunken pirate ship in view (with ?sea=shallow)
 //   ?sea=choppy   force a sea state (glassy, calm, normal, choppy, rough, storm, shallow)
 export const CONFIG = {
   dayLengthSeconds: 300,
@@ -17,12 +18,24 @@ export const CONFIG = {
 
   linkedinUrl: 'https://www.linkedin.com/in/kawaiw/',
   githubUrl: 'https://github.com/fancycoconut', // opened by the lantern
+  cvUrl: 'https://fancycoconut.github.io/cv/', // opened by the poster on the sail
+
+  // Every so often something clickable lights up and shows its name (src/hints.js). Seconds.
+  hints: {
+    firstDelay: 4,
+    firstRound: 3,        // the raft's poster, crate and lantern, one after another
+    firstRoundGap: 1.5,
+    showSeconds: 3,
+    gap: [40, 70],        // between reminders after that
+  },
 
   // Messages carried by floating bottles; one is picked at random.
   bottleMessages: [
-    { label: 'My CV', url: 'https://fancycoconut.github.io/cv/' },
     { label: 'My Software Factory - Code Foundry', url: 'https://github.com/fancycoconut/code-foundry-oss' },
   ],
+
+  // How likely each spell of shallow water is to have a sunken pirate ship in it (src/reef/wreck/).
+  wreckChance: 0.35,
 
   // How fast the raft drifts across the water (m/s). Water and floating things move the other way.
   drift: { x: 0.35, z: 0.06 },
@@ -37,6 +50,7 @@ export const CONFIG = {
     gap: [80, 220],
   },
 
+  // The countdowns to landmarks and guests carry on over visits (src/savedWait.js).
   // Landmarks far out: islands, icebergs, a garbage patch, ships, a plane, a UFO (src/landmarks/).
   landmarks: {
     // Super rare: roughly once a "month" of scene days (see dayLengthSeconds).

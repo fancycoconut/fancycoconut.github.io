@@ -3,13 +3,13 @@ import { waterState } from '../waves.js';
 import { SHAPES } from './shapes.js';
 import { detailTexture, causticTexture } from './textures.js';
 import { bedVertex, bedFragment, lifeVertex, lifeFragment, shadowVertex, shadowFragment } from './shaders.js';
-import { bedHeight } from './bed.js';
+import { bedHeight, SEABED_DEPTH } from './bed.js';
+import { Wreck } from './wreck/index.js';
 
 // A coral reef on a sandy seabed, seen through clear water in the shallow sea state.
 // Life grows in patches: rock outcrops covered in coral, and seagrass meadows. Everything
 // is placed in "seabed space" (world position + drift), so it stays put while the raft
 // drifts over it; only a patch that falls out of view moves, to the far side.
-const SEABED_DEPTH = 5.2; // where the seabed noise is zero; the sand rises up to 2.4 m above
 const TILE = 130;         // patches live in a square this wide around the view
 const CENTER_Z = -40;     // middle of the visible patch of water
 const GRID = 6;           // patches per side of the tile
@@ -39,7 +39,8 @@ const wrap = (v, centre) => THREE.MathUtils.euclideanModulo(v - centre + TILE / 
 
 export class Reef {
   // density: 0..1, how much life to grow (phones get less).
-  constructor(scene, shared, waterUniforms, { density = 1 } = {}) {
+  // wreck: { chance, drift, forced }, see Wreck.
+  constructor(scene, shared, waterUniforms, { density = 1, wreck } = {}) {
     let s = 11;
     this.rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     this.density = density;
@@ -59,6 +60,7 @@ export class Reef {
       uCaustics: { value: causticTexture() },
       uShadow: { value: this.shadowTarget.texture },
       uShadowArea: { value: new THREE.Vector3(0, 0, SHADOW_AREA) },
+      uWreck: { value: new THREE.Vector4() },
       uPatches: { value: Array.from({ length: GRID * GRID }, () => new THREE.Vector4()) },
     };
     this.uniforms = own;
@@ -77,8 +79,12 @@ export class Reef {
     scene.add(this.group);
 
     this.geometries = Object.fromEntries(Object.entries(SHAPES).map(([name, make]) => [name, make(false)]));
+    this.wreck = new Wreck(uniforms, { ...wreck, density });
     this.plant();
+    this.growOnWreck();
     this.createMeshes(uniforms);
+    this.group.add(this.wreck.mesh);
+    this.shadowScene.add(this.wreck.shadow);
 
     this.group.visible = false;
     this.frame = 0;
@@ -113,6 +119,27 @@ export class Reef {
       if (meadow) this.growMeadow(patch);
       else this.growReef(patch);
     }
+  }
+
+  // Coral and fish have made the wreck their home. It is a patch of its own that comes and goes.
+  growOnWreck() {
+    this.wreckPatch = { r: 7, items: [], seen: false, far: false };
+    for (const { shape, pos, normal } of this.wreck.footholds(Math.round(42 * this.density))) {
+      const { colors, squash } = GROWTH.find((g) => g.shape === shape);
+      const m = this.matrix(pos, normal.lerp(UP, 0.6).normalize(), this.between([0.22, 0.6]), squash);
+      this.add(this.wreckPatch, shape, this.pick(colors), m, false);
+    }
+    for (let i = 0; i < 26 * this.density; i++) {
+      const spot = new THREE.Vector3(this.between([-8, 8]), 0, this.rnd() < 0.5 ? this.between([-5, -3]) : this.between([5, 7]));
+      this.add(this.wreckPatch, 'grass', this.pick(['#5c7a34', '#6f8438']), this.matrix(spot, this.tilted(0.2), this.between([0.4, 0.8])), true);
+    }
+    this.addSchool(this.wreckPatch);
+    this.addSchool(this.wreckPatch);
+  }
+
+  // Height of the sand in the world.
+  sandAt(ox, oz) {
+    return this.wreck.sand(bedHeight(ox, oz) - SEABED_DEPTH, ox, oz);
   }
 
   add(patch, shape, color, matrix, onBed) {
@@ -234,16 +261,16 @@ export class Reef {
   }
 
   // Put a patch down at its new place, turned a new way so the reef never looks repeated.
-  settle(patch, ox, oz) {
+  settle(patch, ox, oz, angle = (Math.sin(ox * 12.99 + oz * 78.23) * 43758.5) % (Math.PI * 2)) {
     patch.ox = ox;
     patch.oz = oz;
-    const turn = new THREE.Matrix4().makeRotationY((Math.sin(ox * 12.99 + oz * 78.23) * 43758.5) % (Math.PI * 2));
-    patch.y = bedHeight(ox, oz) - SEABED_DEPTH;
+    const turn = new THREE.Matrix4().makeRotationY(angle);
+    patch.y = this.sandAt(ox, oz);
     for (const item of patch.items) {
       const e = item.world.multiplyMatrices(turn, item.matrix).elements;
       e[12] += ox;
       e[14] += oz;
-      item.sand = bedHeight(e[12], e[14]) - SEABED_DEPTH;
+      item.sand = this.sandAt(e[12], e[14]);
       e[13] += item.onBed ? item.sand : patch.y;
     }
   }
@@ -251,7 +278,7 @@ export class Reef {
   // Fill the instance buffers with just the patches in view.
   fill() {
     for (const { mesh } of Object.values(this.meshes)) mesh.count = 0;
-    for (const patch of this.patches) {
+    for (const patch of [...this.patches, this.wreckPatch]) {
       if (!patch.seen) continue;
       for (const item of patch.items) this.put(patch.far && FAR_SHAPES.includes(item.shape) ? `${item.shape}Far` : item.shape, item.world, item.sand, item.color);
     }
@@ -298,26 +325,46 @@ export class Reef {
     this.flush('fish');
   }
 
+  // Cheat: bring the wreck into view now.
+  summonWreck() {
+    this.wreck.summon();
+    this.wreckMoved = true;
+  }
+
+  // The hollow has appeared or gone: everything has to sit on the new sand.
+  resettle() {
+    this.wreckMoved = false;
+    for (const patch of this.patches) patch.ox = NaN;
+    const { active, hollow, yaw, sandY } = this.wreck;
+    this.wreckPatch.seen = active;
+    if (!active) return;
+    this.settle(this.wreckPatch, hollow.x, hollow.y, yaw);
+    this.wreckPatch.y = sandY;
+  }
+
   // reveal: 0 deep ocean (reef hidden), 1 fully shallow.
-  update(reveal, renderer, camera) {
+  update(reveal, renderer, camera, halfWidthAt) {
     this.uniforms.uReveal.value = reveal;
+    if (this.wreck.update(reveal, halfWidthAt)) this.wreckMoved = true;
     this.group.visible = reveal > 0.01;
     if (!this.group.visible) return;
     const { x: dx, y: dz } = waterState.drift;
 
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    let changed = false;
+    let changed = this.wreckMoved;
+    if (this.wreckMoved) this.resettle();
     this.patches.forEach((patch, i) => {
       const ox = wrap(patch.x - dx, 0) + dx;
       const oz = wrap(patch.z - dz, CENTER_Z) + dz;
       if (!(Math.abs(ox - patch.ox) < 1 && Math.abs(oz - patch.oz) < 1)) {
         this.settle(patch, ox, oz);
-        this.uniforms.uPatches.value[i].set(ox, oz, patch.r, patch.meadow ? 1 : 0);
+        patch.covered = this.wreck.covers(patch);
+        this.uniforms.uPatches.value[i].set(ox, oz, patch.covered ? 0.01 : patch.r, patch.meadow ? 1 : 0);
         changed = true;
       }
       this.sphere.center.set(ox - dx, patch.y, oz - dz);
       this.sphere.radius = patch.r * 1.2 + 2.5; // room for shadows reaching into view
-      const seen = this.frustum.intersectsSphere(this.sphere);
+      const seen = !patch.covered && this.frustum.intersectsSphere(this.sphere);
       const dist = this.sphere.center.distanceTo(camera.position) - patch.r;
       const far = dist > (patch.far ? FAR - 3 : FAR); // a little slack, so it never flickers
       if (seen !== patch.seen || far !== patch.far) changed = true;
