@@ -3,8 +3,9 @@
 //   ?speed=20     time multiplier for the day/night cycle
 //   ?day=60       day length in seconds
 //   ?visitors=5   seconds until the first visitor (and between visitors)
+//   ?visitor=dolphins  always pick this visitor (bottle, gulls, dolphins, flying-fish)
 //   ?landmarks=5  seconds until the first landmark (island, ship...) and between them
-//   ?landmark=iceberg  always pick this landmark (island, iceberg, garbage, cruise, tanker)
+//   ?landmark=iceberg  always pick this landmark (island, iceberg, garbage, cruise, tanker, plane, ufo)
 //   ?weather=rain force a weather (clear, fair, breezy, overcast, fog, rain, storm)
 //   ?guests=5     seconds until the first special guest (gull, mermaid, tiger) and between them
 //   ?guest=tiger  always pick this guest (gull, mermaid, tiger)
@@ -19,6 +20,8 @@ export const CONFIG = {
   // Messages carried by floating bottles; one is picked at random.
   bottleMessages: [
     { label: 'A message in a bottle: GitHub', url: 'https://github.com/fancycoconut' },
+    { label: 'A message in a bottle: My CV', url: 'https://fancycoconut.github.io/cv/' },
+    { label: 'A message in a bottle: My Software Factory - Code Foundry', url: 'https://github.com/fancycoconut/code-foundry-oss' },
   ],
 
   // How fast the raft drifts across the water (m/s). Water and floating things move the other way.
@@ -34,7 +37,7 @@ export const CONFIG = {
     gap: [80, 220],
   },
 
-  // Landmarks far out: islands, icebergs, a garbage patch, ships (src/landmarks.js).
+  // Landmarks far out: islands, icebergs, a garbage patch, ships, a plane, a UFO (src/landmarks/).
   landmarks: {
     // Super rare: roughly once a "month" of scene days (see dayLengthSeconds).
     firstDelayDays: [10, 30],

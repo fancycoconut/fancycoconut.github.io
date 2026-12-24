@@ -15,7 +15,7 @@ import { Weather } from './weather.js';
 import { Rain } from './rain.js';
 import { Lightning } from './lightning.js';
 import { Mist } from './mist.js';
-import { Landmarks } from './landmarks.js';
+import { Landmarks } from './landmarks/index.js';
 import { Guests } from './guests/index.js';
 import { installCheats } from './cheats.js';
 
@@ -68,12 +68,12 @@ const lightning = new Lightning(scene, shared);
 const mist = new Mist(scene, shared);
 const windDir = water.uniforms.uWindDir.value;
 let sprayTimer = 0;
-const director = new VisitorDirector(ctx, CONFIG.visitors, visitorOverride);
+const director = new VisitorDirector(ctx, CONFIG.visitors, visitorOverride, params.get('visitor'));
 const landmarks = new Landmarks(ctx, CONFIG.landmarks, dayLength, landmarkOverride, params.get('landmark'));
 const guests = new Guests(ctx, raft, CONFIG.guests, dayLength, guestOverride, params.get('guest'));
 // Cheat view: a close-up on the raft, to see guests in detail.
 const view = { close: params.has('closeup') };
-installCheats({ sea, weather, lightning, landmarks, guests, view, env: () => env });
+installCheats({ sea, weather, lightning, landmarks, guests, director, view, env: () => env });
 
 const PITCH = Math.atan2(CAM_HEIGHT, 28); // camera looks down this much
 // Where the raft sits on screen, in normalised coordinates (-1..1, 0 = centre).

@@ -4,12 +4,12 @@
 //   weight     relative chance of being picked
 //   canAppear  (env) => boolean
 //   create     (ctx, raft, env) => { root, update(dt, env) -> stillHere, dispose() }
-// root is the guest's Object3D; its materials get the sky light (skylight.js).
+// root is the guest's Object3D; its materials get the sky light (src/skylight.js).
 import gull from './gull.js';
 import mermaid from './mermaid.js';
 import tiger from './tiger.js';
 import { rand } from './util.js';
-import { SkyLight } from './skylight.js';
+import { SkyLight } from '../skylight.js';
 
 const GUESTS = [gull, mermaid, tiger];
 const LOOKAHEAD = 12; // seconds before a guest is due to start building it

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 
-// Image-based light for the guests: a little sky dome (zenith, bright horizon, dark sea, a sun glow)
+// Image-based light for the guests and landmarks: a little sky dome (zenith, bright horizon, dark sea, a sun glow)
 // rendered into a prefiltered environment map, so fur, feathers and skin pick up soft light from the
-// whole sky and glossy eyes and noses reflect it. Rebuilt every couple of seconds from the scene's own
-// lights while a guest is around. Only the guests use it; the rest of the scene is lit as before.
+// whole sky and glossy eyes and noses reflect it. Rebuilt every few seconds from the scene's own
+// lights while one of them is around. The rest of the scene is lit as before.
 export class SkyLight {
-  constructor(renderer, scene) {
+  constructor(renderer, scene, interval = 2) {
+    this.interval = interval; // seconds between rebuilds
     this.scene = scene;
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.envScene = new THREE.Scene();
@@ -34,6 +35,7 @@ export class SkyLight {
         }`,
     }));
     this.envScene.add(dome);
+    this.dome = dome;
     this.target = null;
     this.timer = 0;
     this.roots = new Map(); // root -> intensity
@@ -44,7 +46,7 @@ export class SkyLight {
   update(dt) {
     this.timer -= dt;
     if (this.target && this.timer > 0) return;
-    this.timer = 2;
+    this.timer = this.interval;
     const hemi = this.scene.children.find((o) => o.isHemisphereLight);
     const sun = this.scene.children.find((o) => o.isDirectionalLight);
     const u = this.uniforms;
@@ -86,5 +88,7 @@ export class SkyLight {
   dispose() {
     this.target?.dispose();
     this.pmrem.dispose();
+    this.dome.geometry.dispose();
+    this.dome.material.dispose();
   }
 }
