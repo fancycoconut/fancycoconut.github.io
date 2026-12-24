@@ -1,7 +1,8 @@
 import { SKY_UNIFORMS, NOISE } from '../glsl.js';
 import { RIPPLES } from '../water.js';
+import { SEABED_DEPTH } from './bed.js';
 
-const SUNLIGHT = /* glsl */ `
+export const SUNLIGHT = /* glsl */ `
 // Refraction steepens sunlight. Kept above the horizon so night has no endless shadows.
 vec3 sunUnderwater() {
   return normalize(vec3(uSunDir.x, max(uSunDir.y, 0.0) + 0.55, uSunDir.z));
@@ -24,7 +25,7 @@ vec2 refraction(vec3 w, int octaves) {
 `;
 
 // Lighting under water: sun, sky, caustics, then colour lost along the way to the eye.
-const UNDERWATER = /* glsl */ `
+export const UNDERWATER = /* glsl */ `
 uniform vec3 uShallow;
 uniform vec3 uDeep;
 uniform float uReveal;
@@ -86,10 +87,19 @@ vec3 underwater(vec3 albedo, vec3 n, vec3 world, float ao, float shade) {
 }
 `;
 
-const HEADER = `${SKY_UNIFORMS}\n${NOISE}\n${RIPPLES}\n${SUNLIGHT}\n${COMMON}`;
-const FOOTER = /* glsl */ `
+export const HEADER = `${SKY_UNIFORMS}\n${NOISE}\n${RIPPLES}\n${SUNLIGHT}\n${COMMON}`;
+export const FOOTER = /* glsl */ `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+`;
+
+export const WRAP_DETAIL = /* glsl */ `
+// The detail texture wrapped round a shape: from above on top, from the sides elsewhere.
+vec4 wrapDetail(vec3 p, vec3 n, float scale) {
+  vec4 top = texture2D(uDetail, p.xz * scale);
+  vec4 side = texture2D(uDetail, vec2(abs(n.x) > abs(n.z) ? p.z : p.x, p.y) * scale + 0.37);
+  return mix(side, top, smoothstep(0.35, 0.75, abs(n.y)));
+}
 `;
 
 export const bedVertex = (patches) => /* glsl */ `
@@ -98,9 +108,13 @@ uniform vec4 uPatches[${patches}]; // x, z (seabed space), radius, 0 reef / 1 se
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec2 vCover; // reef rubble, seagrass
+uniform vec4 uWreck; // x, z (seabed space), height of the sand, 1 while it is there
 
 float bed(vec2 o) {
-  return fbm(o * 0.04, 3) * 2.2 + vnoise(o * 0.35) * 0.25;
+  float h = fbm(o * 0.04, 3) * 2.2 + vnoise(o * 0.35) * 0.25;
+  // The hollow round the wreck; same sum as Wreck.sand().
+  float rim = uWreck.w < 0.5 ? 1.0 : smoothstep(9.0, 17.0, length(o - uWreck.xy));
+  return mix(uWreck.z + ${SEABED_DEPTH.toFixed(2)} + (h - 1.1) * 0.2, h, rim);
 }
 
 void main() {
@@ -241,12 +255,7 @@ varying vec3 vNormal;
 varying vec3 vColor;
 varying vec4 vSurf;
 
-// The detail texture wrapped round a shape: from above on top, from the sides elsewhere.
-vec4 wrapDetail(vec3 p, vec3 n, float scale) {
-  vec4 top = texture2D(uDetail, p.xz * scale);
-  vec4 side = texture2D(uDetail, vec2(abs(n.x) > abs(n.z) ? p.z : p.x, p.y) * scale + 0.37);
-  return mix(side, top, smoothstep(0.35, 0.75, abs(n.y)));
-}
+${WRAP_DETAIL}
 
 void main() {
   vec3 n = normalize(gl_FrontFacing ? vNormal : -vNormal);

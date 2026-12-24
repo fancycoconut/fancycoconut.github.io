@@ -9,6 +9,7 @@ import { Raft } from './raft.js';
 import { HullFoam } from './hullFoam.js';
 import { Wakes } from './wakes.js';
 import { Clickables } from './interaction.js';
+import { Hints } from './hints.js';
 import { VisitorDirector } from './visitors/director.js';
 import { SeaState } from './seaState.js';
 import { Reef } from './reef/index.js';
@@ -53,7 +54,10 @@ const shared = createSharedUniforms(CONFIG);
 scene.add(createSky(shared));
 const water = createWater(shared, { segments: isSmall ? 260 : 400 });
 scene.add(water.mesh);
-const reef = new Reef(scene, shared, water.uniforms, { density: isSmall ? 0.55 : 1 });
+const reef = new Reef(scene, shared, water.uniforms, {
+  density: isSmall ? 0.55 : 1,
+  wreck: { chance: CONFIG.wreckChance, drift: CONFIG.drift, forced: params.has('wreck') },
+});
 const day = new DayCycle(scene, shared, water.uniforms);
 const weather = new Weather({ sea, shared, water: water.uniforms, initial: params.get('weather') });
 const splash = new Splash(scene);
@@ -64,6 +68,7 @@ const wakes = new Wakes(water.uniforms);
 const ctx = { scene, camera, renderer, splash, wakes, clickables, config: CONFIG, viewHalfWidth };
 
 const raft = new Raft(ctx);
+const hints = new Hints(clickables, camera, canvas, CONFIG.hints);
 const hullFoam = new HullFoam(water.uniforms, raft);
 const rain = new Rain(scene, shared);
 const lightning = new Lightning(scene, shared);
@@ -75,7 +80,7 @@ const landmarks = new Landmarks(ctx, CONFIG.landmarks, dayLength, landmarkOverri
 const guests = new Guests(ctx, raft, CONFIG.guests, dayLength, guestOverride, params.get('guest'));
 // Cheat view: a close-up on the raft, to see guests in detail.
 const view = { close: params.has('closeup') };
-installCheats({ sea, weather, lightning, landmarks, guests, director, view, env: () => env });
+installCheats({ sea, weather, lightning, landmarks, guests, director, reef, view, env: () => env });
 
 const PITCH = Math.atan2(CAM_HEIGHT, 28); // camera looks down this much
 // Where the raft sits on screen, in normalised coordinates (-1..1, 0 = centre).
@@ -141,7 +146,7 @@ renderer.setAnimationLoop(() => {
   water.uniforms.uRipple.value = sea.current.ripple;
   water.uniforms.uFoam.value = sea.current.foam;
   water.uniforms.uClear.value = sea.current.shallow;
-  reef.update(sea.current.shallow, renderer, camera);
+  reef.update(sea.current.shallow, renderer, camera, viewHalfWidth);
   windDirection(sea.current.windAngle, windDir);
   const storminess = THREE.MathUtils.clamp((sea.current.foam - 1.6) / 1.6, 0, 1);
   water.uniforms.uStreak.value = storminess;
@@ -184,6 +189,8 @@ renderer.setAnimationLoop(() => {
     swayEuler.set(Math.sin(t * 0.27) * 0.004, 0, Math.sin(t * 0.21) * 0.006);
     camera.quaternion.copy(baseQuat).multiply(sway.setFromEuler(swayEuler));
   }
+
+  hints.update(dt);
 
   renderer.render(scene, camera);
 });

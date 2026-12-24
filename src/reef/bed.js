@@ -1,3 +1,5 @@
+export const SEABED_DEPTH = 5.2; // where the seabed noise is zero; the sand rises up to 2.4 m above
+
 // CPU copy of the seabed height (same hash and noise as NOISE in glsl.js) so life sits on the sand.
 function fract(x) { return x - Math.floor(x); }
 function hash12(x, y) {

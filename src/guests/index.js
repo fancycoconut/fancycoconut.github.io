@@ -9,6 +9,7 @@ import gull from './gull.js';
 import mermaid from './mermaid.js';
 import tiger from './tiger.js';
 import { rand } from './util.js';
+import { SavedWait } from '../savedWait.js';
 import { SkyLight } from '../skylight.js';
 
 const GUESTS = [gull, mermaid, tiger];
@@ -23,7 +24,8 @@ export class Guests {
     this.force = GUESTS.find((g) => g.id === force);
     const days = (range) => range.map((d) => d * dayLength);
     this.gap = overrideSeconds ? [overrideSeconds, overrideSeconds] : days(config.gapDays);
-    this.wait = overrideSeconds || rand(...days(config.firstDelayDays));
+    this.savedWait = overrideSeconds ? null : new SavedWait('guests', dayLength);
+    this.wait = overrideSeconds || (this.savedWait.load() ?? rand(...days(config.firstDelayDays)));
     this.active = null;
     this.lastId = null;
     this.sky = ctx.renderer ? new SkyLight(ctx.renderer, ctx.scene) : null;
@@ -51,6 +53,7 @@ export class Guests {
 
   start(kind, env) {
     this.lastId = kind.id;
+    this.savedWait?.clear();
     this.next = null;
     this.summoned = false;
     this.active = kind.create(this.ctx, this.raft, env);
@@ -86,6 +89,7 @@ export class Guests {
       return;
     }
     this.wait -= dt;
+    this.savedWait?.track(dt, this.wait);
     // Decide who is coming a little early, so their model is built in time.
     if (!this.next && this.wait < LOOKAHEAD) {
       const kind = this.pick(env);

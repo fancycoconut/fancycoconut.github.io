@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { sampleWater } from './waves.js';
-import { barkTexture, endGrainTexture, sailTexture, crateTexture } from './textures.js';
+import { barkTexture, endGrainTexture, sailTexture, posterTexture, crateTexture } from './textures.js';
 
 const LOGS = 7;
 const LOG_R = 0.13;
 const LENGTH = 2.7;
 const WIDTH = LOGS * LOG_R * 2;
 const MAST_X = 0.25;
+// The CV poster, pinned to the sail: size and centre in the sail's own coordinates.
+const POSTER = { w: 0.27, h: 0.35, x: 0.3, y: -0.22, gap: 0.008, tapSize: 0.5 };
 
 // Log centres float this far above the mean water surface (logs have radius LOG_R).
 const FLOAT_HEIGHT = 0.01;
@@ -49,6 +51,7 @@ export class Raft {
     this.buildLogs();
     this.buildMast();
     this.buildSail();
+    this.buildPoster();
     this.buildProps();
   }
 
@@ -141,6 +144,26 @@ export class Raft {
     this.root.add(this.sail);
     this.sailH = h;
     this.sailW = w;
+  }
+
+  buildPoster() {
+    this.posterGeo = new THREE.PlaneGeometry(POSTER.w, POSTER.h, 8, 10);
+    // It bends with the sail, so give raycasts a sphere that covers it at full belly.
+    this.posterGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0.15), 0.4);
+    const map = posterTexture();
+    this.posterMat = new THREE.MeshStandardMaterial({ map, roughness: 0.9, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0 });
+    const poster = new THREE.Mesh(this.posterGeo, this.posterMat);
+    poster.position.set(POSTER.x, POSTER.y, POSTER.gap);
+    this.sail.add(poster);
+    // The poster is small on purpose; an unseen pane around it keeps it easy to tap.
+    const tapArea = new THREE.Mesh(new THREE.PlaneGeometry(POSTER.tapSize, POSTER.tapSize), new THREE.MeshBasicMaterial({ visible: false }));
+    tapArea.position.z = 0.15;
+    poster.add(tapArea);
+    this.ctx.clickables.add(poster, {
+      url: this.ctx.config.cvUrl,
+      label: 'My CV',
+      onHover: (on) => { this.posterHover = on; },
+    });
   }
 
   buildProps() {
@@ -306,6 +329,8 @@ export class Raft {
 
     const glow = this.crateHover ? 0.35 + Math.sin(t * 6) * 0.1 : 0;
     for (const m of this.crateMats) m.emissiveIntensity += (glow - m.emissiveIntensity) * Math.min(dt * 8, 1);
+    const posterGlow = this.posterHover ? 0.16 + Math.sin(t * 6) * 0.04 : 0;
+    this.posterMat.emissiveIntensity += (posterGlow - this.posterMat.emissiveIntensity) * Math.min(dt * 8, 1);
   }
 
   // Find waves running into the sides of the hull and throw up spray there.
@@ -359,17 +384,32 @@ export class Raft {
   updateSail(t) {
     const p = this.sailGeo.attributes.position;
     const base = this.sailBase;
-    const gust = 0.75 + Math.sin(t * 0.4) * 0.15 + Math.sin(t * 1.7) * 0.06;
     for (let v = 0; v < p.count; v++) {
       const x = base[v * 3];
       const y = base[v * 3 + 1];
-      const u = x / this.sailW + 0.5;
-      const w = 1 - (y / this.sailH + 0.5); // 0 at the yard, 1 at the foot
-      const belly = Math.sin(Math.PI * Math.min(Math.max(u, 0), 1)) * Math.sin(Math.PI * (0.15 + w * 0.7));
-      const ripple = Math.sin(t * 5.5 + u * 7 + w * 4) * 0.025 * w;
-      p.setXYZ(v, x, y, belly * 0.28 * gust + ripple);
+      p.setXYZ(v, x, y, this.sailDepth(x, y, t));
     }
     p.needsUpdate = true;
     this.sailGeo.computeVertexNormals();
+    this.updatePoster(t);
+  }
+
+  updatePoster(t) {
+    const p = this.posterGeo.attributes.position;
+    for (let v = 0; v < p.count; v++) {
+      p.setZ(v, this.sailDepth(p.getX(v) + POSTER.x, p.getY(v) + POSTER.y, t));
+    }
+    p.needsUpdate = true;
+    this.posterGeo.computeVertexNormals();
+  }
+
+  // How far the wind pushes the sail out at a point on it.
+  sailDepth(x, y, t) {
+    const gust = 0.75 + Math.sin(t * 0.4) * 0.15 + Math.sin(t * 1.7) * 0.06;
+    const u = x / this.sailW + 0.5;
+    const w = 1 - (y / this.sailH + 0.5); // 0 at the yard, 1 at the foot
+    const belly = Math.sin(Math.PI * Math.min(Math.max(u, 0), 1)) * Math.sin(Math.PI * (0.15 + w * 0.7));
+    const ripple = Math.sin(t * 5.5 + u * 7 + w * 4) * 0.025 * w;
+    return belly * 0.28 * gust + ripple;
   }
 }

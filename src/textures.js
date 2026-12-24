@@ -107,6 +107,31 @@ export function sailTexture() {
   return finish(c);
 }
 
+// A small notice pinned to the sail.
+export function posterTexture() {
+  const [c, g] = canvas(384, 500);
+  g.fillStyle = '#dfd1ae'; // barely lighter than the sail
+  g.fillRect(0, 0, 384, 500);
+  g.strokeStyle = '#a8946c';
+  g.lineWidth = 6;
+  g.strokeRect(24, 24, 336, 452);
+  g.fillStyle = '#7d6547';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = 'bold 200px Georgia, "Times New Roman", serif';
+  g.fillText('CV', 192, 190);
+  g.fillStyle = '#a08a64';
+  for (const [y, w] of [[320, 240], [356, 200], [392, 240], [428, 130]]) g.fillRect(192 - w / 2, y, w, 9);
+  // Sun-bleached specks and a pin in each corner
+  for (let i = 0; i < 260; i++) {
+    g.fillStyle = `rgba(120,90,50,${rand(0.05, 0.22)})`;
+    g.fillRect(rand(0, 384), rand(0, 500), rand(1, 4), rand(1, 4));
+  }
+  g.fillStyle = '#3a2a1c';
+  for (const x of [13, 371]) for (const y of [13, 487]) { g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.fill(); }
+  return finish(c);
+}
+
 export function crateTexture(withLogo) {
   const [c, g] = canvas(256, 256);
   const planks = ['#8a6034', '#7d552d', '#93683b'];
