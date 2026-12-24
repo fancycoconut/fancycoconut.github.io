@@ -31,7 +31,6 @@ export const CONFIG = {
 
   // Messages carried by floating bottles; one is picked at random.
   bottleMessages: [
-    { label: 'My CV', url: 'https://fancycoconut.github.io/cv/' },
     { label: 'My Software Factory - Code Foundry', url: 'https://github.com/fancycoconut/code-foundry-oss' },
   ],
 
