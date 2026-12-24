@@ -19,6 +19,8 @@ export const CONFIG = {
   // Messages carried by floating bottles; one is picked at random.
   bottleMessages: [
     { label: 'A message in a bottle: GitHub', url: 'https://github.com/fancycoconut' },
+    { label: 'A message in a bottle: My CV', url: 'https://fancycoconut.github.io/cv/' },
+    { label: 'A message in a bottle: My Software Factory - Code Foundry', url: 'https://github.com/fancycoconut/code-foundry-oss' },
   ],
 
   // How fast the raft drifts across the water (m/s). Water and floating things move the other way.
