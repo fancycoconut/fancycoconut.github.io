@@ -220,6 +220,12 @@ export class Raft {
     lantern.position.set(-0.45, LOG_R + 0.02, -0.3);
     lantern.rotation.y = 0.4;
     this.root.add(lantern);
+    ctx.clickables.add(lantern, {
+      url: ctx.config.githubUrl,
+      label: 'GitHub',
+      onHover: (on) => { this.lanternHover = on; },
+    });
+    this.lanternGlow = 0; // 0..1, eases in while the lantern is hovered
     this.lanternLight = new THREE.PointLight('#ffa040', 0, 9, 1.6);
     this.lanternLight.position.set(-0.45, LOG_R + 0.22, -0.3);
     this.root.add(this.lanternLight);
@@ -293,7 +299,8 @@ export class Raft {
     // Lantern
     const flicker = 0.85 + Math.sin(t * 13) * 0.06 + Math.sin(t * 7.3) * 0.05 + Math.random() * 0.04;
     this.lanternLight.intensity = 3.2 * env.night * flicker;
-    this.glassMat.emissiveIntensity = 0.05 + 1.6 * env.night * flicker;
+    this.lanternGlow += ((this.lanternHover ? 1 : 0) - this.lanternGlow) * Math.min(dt * 8, 1);
+    this.glassMat.emissiveIntensity = 0.05 + 1.6 * env.night * flicker + 0.7 * this.lanternGlow;
     this.flameMat.opacity = Math.min(1, 0.15 + env.night * 1.2);
     this.flame.scale.set(1, 2.2 * flicker, 1);
 
