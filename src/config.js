@@ -14,7 +14,7 @@ export const CONFIG = {
   dayLengthSeconds: 300,
   startTimeOfDay: 0.12,
 
-  linkedinUrl: 'https://www.linkedin.com/in/YOUR-PROFILE/',
+  linkedinUrl: 'https://www.linkedin.com/in/kawaiw/',
 
   // Messages carried by floating bottles; one is picked at random.
   bottleMessages: [
