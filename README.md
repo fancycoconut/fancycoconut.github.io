@@ -14,7 +14,7 @@ Cheat keys: hold Shift + Alt (Option on Mac) and press 1–7 to force a sea stat
 
 ## Configure
 
-Edit `src/config.js`: LinkedIn URL, day length (default 5 minutes), bottle messages, drift speed, cloud cover, visitor timing.
+Edit `src/config.js`: LinkedIn and GitHub URLs, day length (default 5 minutes), bottle messages, drift speed, cloud cover, visitor timing.
 
 ## Add a visitor
 
