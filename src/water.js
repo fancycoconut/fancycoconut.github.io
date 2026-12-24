@@ -83,30 +83,10 @@ void main() {
 }
 `;
 
-const fragmentShader = /* glsl */ `
-${SKY_UNIFORMS}
-${NOISE}
-${SKY_FUNCS}
-uniform vec2 uDrift;
-uniform vec3 uShallow;
-uniform vec3 uDeep;
-uniform float uAmp;
-uniform float uRipple;
-uniform float uFoam;
-uniform float uClear;
-uniform float uRain;
-uniform float uStreak;
+// Small ripples, shared with the reef so what is seen through them bends to match.
+// Needs uTime.
+export const RIPPLES = /* glsl */ `
 uniform vec2 uWindDir;
-uniform vec4 uRaft;      // x, z, cos(yaw), sin(yaw)
-uniform vec2 uRaftHalf;  // half length, half width
-uniform float uRaftSurge; // how hard water is working against the hull
-uniform vec4 uFoamPatches[${MAX_FOAM_PATCHES}]; // x, z (water space), age 0..1, strength
-varying vec3 vWorld;
-varying vec3 vNormal;
-varying float vHeight;
-varying float vFold;
-varying float vDist;
-
 vec2 hash22(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
   p3 += dot(p3, p3.yzx + 33.33);
@@ -134,11 +114,12 @@ vec2 noiseSlope(vec2 p) {
 // Wind chop: octaves of small waves running roughly downwind at their natural
 // speed, with crests stretched across the wind. Octaves too fine for the pixel
 // fade out; z returns how much was lost, so highlights can widen instead of sparkle.
-vec3 chop(vec2 p, float px) {
+vec3 chop(vec2 p, float px, int octaves) {
   vec2 slope = vec2(0.0);
   float lost = 0.0;
   float f = 0.42;
   for (int i = 0; i < 6; i++) {
+    if (i >= octaves) break;
     float turn = (mod(float(i), 2.0) < 0.5 ? 1.0 : -1.0) * (0.3 + 0.17 * float(i));
     vec2 along = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * uWindDir;
     vec2 across = vec2(-along.y, along.x);
@@ -153,7 +134,32 @@ vec3 chop(vec2 p, float px) {
   }
   return vec3(slope, lost);
 }
+`;
 
+const fragmentShader = /* glsl */ `
+${SKY_UNIFORMS}
+${NOISE}
+${SKY_FUNCS}
+uniform vec2 uDrift;
+uniform vec3 uShallow;
+uniform vec3 uDeep;
+uniform float uAmp;
+uniform float uRipple;
+uniform float uFoam;
+uniform float uClear;
+uniform float uRain;
+uniform float uStreak;
+uniform vec4 uRaft;      // x, z, cos(yaw), sin(yaw)
+uniform vec2 uRaftHalf;  // half length, half width
+uniform float uRaftSurge; // how hard water is working against the hull
+uniform vec4 uFoamPatches[${MAX_FOAM_PATCHES}]; // x, z (water space), age 0..1, strength
+varying vec3 vWorld;
+varying vec3 vNormal;
+varying float vHeight;
+varying float vFold;
+varying float vDist;
+
+${RIPPLES}
 // Foam lace: bubbles gather along the edges of cells, leaving open holes.
 float cellEdge(vec2 p) {
   vec2 i = floor(p);
@@ -222,7 +228,7 @@ void main() {
   float aa = 1.0 / (1.0 + px * 6.0);
 
   // Small wind waves on top of the big ones, rougher in gusty patches.
-  vec3 ch = chop(p, px);
+  vec3 ch = chop(p, px, 6);
   float gusts = 0.65 + 0.7 * vnoise(p * 0.045 + uTime * 0.05);
   vec3 n = normalize(normalize(vNormal) - vec3(ch.x, 0.0, ch.y) * 0.105 * uRipple * gusts);
 

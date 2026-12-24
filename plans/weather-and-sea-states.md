@@ -23,7 +23,7 @@
 | Storm | very big | very strong | wide | strongest | very heavy |
 | Shallow | small | light | medium | soft | little |
 
-**Shallow** is drifting over a reef: the water turns clear and turquoise near the raft, and a sandy seabed (ripples, rocks, seagrass, caustics) with 3D coral (brain, branching, fans, tubes, swaying weed) shows through. The reef scrolls with the drift and fades into deep water with distance. It comes up rarely on its own (about 6% of automatic picks), and in step 2 clear or fair weather can lead to it.
+**Shallow** is drifting over a reef: the water turns clear and turquoise near the raft, and a rippled sandy seabed shows through, with rock outcrops covered in coral (staghorn, table, brain, boulder, sea fans, tube sponges), seagrass meadows and small schools of fish. The surface ripples bend the view, caustics play over everything, the reef and raft cast shadows on the sand, and the water absorbs red with depth. Code is in `src/reef/`: `shapes.js` (geometry), `textures.js` (baked detail and caustics), `shaders.js`, `index.js` (planting, culling, shadows). The reef scrolls with the drift and fades into deep water with distance. It comes up rarely on its own (about 6% of automatic picks), and in step 2 clear or fair weather can lead to it.
 
 Rough and storm are only reached through weather (or cheats).
 
