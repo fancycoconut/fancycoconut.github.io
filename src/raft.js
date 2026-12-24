@@ -7,6 +7,14 @@ const LOG_R = 0.13;
 const LENGTH = 2.7;
 const WIDTH = LOGS * LOG_R * 2;
 const MAST_X = 0.25;
+// The square sail: width at the yard, height, how much narrower the foot is, and how far the foot arches up.
+const SAIL = { w: 1.25, h: 1.45, footWidth: 0.88, footArch: 0.07, belly: 0.28 };
+const CLOTH_GLOW = 0.4; // share of the light that passes through the sail
+const MAX_SAIL_WIND = 5; // storm gusts blow harder, but the cloth is already full
+const YARD = { y: LOG_R + 2.0, z: 0.06, r: 0.025, length: 1.4, tilt: 0.06 };
+// The wind blows toward +z, so the stays brace the mast from behind and to the side, clear of the sail.
+const STAYS = [[-1.2, 0.15, -0.7], [1.2, 0.15, -0.7], [1.25, 0.15, 0]];
+const BEAM = { x: 0.95, y: LOG_R + 0.03, r: 0.06 };
 // The CV poster, pinned to the sail: size and centre in the sail's own coordinates.
 const POSTER = { w: 0.27, h: 0.35, x: 0.3, y: -0.22, gap: 0.008, tapSize: 0.5 };
 
@@ -46,6 +54,8 @@ export class Raft {
     this.sideCooldown = SIDES.map(() => 1);
     this.sidePeak = SIDES.map(() => 0);
     this.impacts = []; // waves that struck the hull this frame: { x, z, strength }
+    this.sailFill = 0.7; this.vsailFill = 0; // how far the wind fills the sail
+    this.flutter = { size: 0, phase: 0 };
     this.surge = 0; // 0..1, how hard the water is working against the hull
 
     this.buildLogs();
@@ -58,7 +68,7 @@ export class Raft {
   buildLogs() {
     const bark = barkTexture();
     const endGrain = endGrainTexture();
-    const ropeMat = new THREE.MeshStandardMaterial({ color: '#c2a56c', roughness: 0.95 });
+    this.ropeMat = new THREE.MeshStandardMaterial({ color: '#c2a56c', roughness: 0.95 });
     for (let i = 0; i < LOGS; i++) {
       const r = LOG_R * (0.9 + Math.random() * 0.18);
       const len = LENGTH * (0.92 + Math.random() * 0.12);
@@ -87,7 +97,7 @@ export class Raft {
       this.root.add(log);
 
       for (const bx of [-0.95, 0.95]) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(r + 0.012, 0.018, 6, 16), ropeMat);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(r + 0.012, 0.018, 6, 16), this.ropeMat);
         ring.rotation.y = Math.PI / 2;
         ring.position.set(bx, 0, z);
         this.root.add(ring);
@@ -95,10 +105,10 @@ export class Raft {
     }
     // Cross beams on top
     const beamMat = new THREE.MeshStandardMaterial({ map: bark, roughness: 0.9, color: '#8a6a48' });
-    for (const bx of [-0.95, 0.95]) {
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, WIDTH + 0.15, 10), beamMat);
+    for (const bx of [-BEAM.x, BEAM.x]) {
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(BEAM.r, BEAM.r, WIDTH + 0.15, 10), beamMat);
       beam.rotation.x = Math.PI / 2;
-      beam.position.set(bx, LOG_R + 0.03, 0);
+      beam.position.set(bx, BEAM.y, 0);
       this.root.add(beam);
     }
   }
@@ -111,39 +121,70 @@ export class Raft {
     this.root.add(mast);
     this.mastTop = new THREE.Vector3(MAST_X - 0.04, LOG_R + 2.15, 0);
 
-    const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.4, 8), mat);
-    yard.rotation.z = Math.PI / 2 + 0.06;
-    yard.position.set(MAST_X - 0.02, LOG_R + 2.0, 0.05);
-    this.root.add(yard);
+    // The yard and the sail hanging from it tilt together.
+    this.rig = new THREE.Group();
+    this.rig.position.set(MAST_X - 0.02, YARD.y, YARD.z);
+    this.rig.rotation.z = YARD.tilt;
+    const yard = new THREE.Mesh(new THREE.CylinderGeometry(YARD.r, YARD.r, YARD.length, 8), mat);
+    yard.rotation.z = Math.PI / 2;
+    this.rig.add(yard);
+    this.root.add(this.rig);
 
-    // Guy ropes
-    const ropeMat = new THREE.LineBasicMaterial({ color: '#8f7a55' });
-    const top = new THREE.Vector3(MAST_X - 0.04, LOG_R + 2.1, 0);
-    for (const end of [[-1.2, 0.15, 0.7], [-1.2, 0.15, -0.7], [1.25, 0.15, 0.0]]) {
-      const g = new THREE.BufferGeometry().setFromPoints([top, new THREE.Vector3(...end)]);
-      this.root.add(new THREE.Line(g, ropeMat));
-    }
+    for (const end of STAYS) this.addRope(this.mastTop, new THREE.Vector3(...end));
+  }
+
+  addRope(from, to, radius = 0.007) {
+    const along = new THREE.Vector3().subVectors(to, from);
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, along.length(), 5), this.ropeMat);
+    rope.position.copy(from).addScaledVector(along, 0.5);
+    rope.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.normalize());
+    this.root.add(rope);
   }
 
   buildSail() {
-    const w = 1.25;
-    const h = 1.45;
-    const geo = new THREE.PlaneGeometry(w, h, 14, 14);
+    const geo = new THREE.PlaneGeometry(SAIL.w, SAIL.h, 24, 24);
     const p = geo.attributes.position;
-    this.sailBase = new Float32Array(p.array);
-    // Taper the bottom slightly, like a lug sail.
     for (let v = 0; v < p.count; v++) {
-      const y = p.getY(v);
-      const t = (y + h / 2) / h;
-      this.sailBase[v * 3] = p.getX(v) * (0.88 + 0.12 * t);
+      const across = p.getX(v) / (SAIL.w / 2); // -1..1
+      const down = 0.5 - p.getY(v) / SAIL.h;
+      const arch = SAIL.footArch * (1 - across * across) * down ** 4;
+      p.setXY(v, across * sailHalfWidth(down), p.getY(v) + arch);
     }
+    this.sailBase = new Float32Array(p.array);
     this.sailGeo = geo;
     const mat = new THREE.MeshStandardMaterial({ map: sailTexture(), roughness: 0.95, side: THREE.DoubleSide });
+    letLightThrough(mat);
     this.sail = new THREE.Mesh(geo, mat);
-    this.sail.position.set(MAST_X - 0.02, LOG_R + 2.0 - h / 2 - 0.03, 0.09);
-    this.root.add(this.sail);
-    this.sailH = h;
-    this.sailW = w;
+    this.sail.position.set(0, -SAIL.h / 2 - YARD.r, 0.015);
+    this.rig.add(this.sail);
+    this.lashSailToYard();
+    this.tieDownCorners();
+  }
+
+  lashSailToYard() {
+    const loop = new THREE.TorusGeometry(YARD.r + 0.012, 0.006, 5, 12);
+    const count = 9;
+    for (let i = 0; i < count; i++) {
+      const lashing = new THREE.Mesh(loop, this.ropeMat);
+      lashing.rotation.y = Math.PI / 2;
+      lashing.position.set((i / (count - 1) - 0.5) * (SAIL.w - 0.04), -0.012, 0.004);
+      this.rig.add(lashing);
+    }
+  }
+
+  // Ropes from the foot of the sail to the cross beams hold it against the wind.
+  tieDownCorners() {
+    this.rig.updateMatrix();
+    this.sail.updateMatrix();
+    for (const side of [-1, 1]) {
+      const corner = new THREE.Vector3(side * sailHalfWidth(1), -SAIL.h / 2, 0)
+        .applyMatrix4(this.sail.matrix)
+        .applyMatrix4(this.rig.matrix);
+      const knot = new THREE.Mesh(new THREE.TorusGeometry(BEAM.r + 0.006, 0.012, 6, 14), this.ropeMat);
+      knot.position.set(side * BEAM.x, BEAM.y, 0);
+      this.root.add(knot);
+      this.addRope(corner, new THREE.Vector3(side * BEAM.x, BEAM.y + BEAM.r, 0));
+    }
   }
 
   buildPoster() {
@@ -152,6 +193,7 @@ export class Raft {
     this.posterGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0.15), 0.4);
     const map = posterTexture();
     this.posterMat = new THREE.MeshStandardMaterial({ map, roughness: 0.9, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0 });
+    letLightThrough(this.posterMat);
     const poster = new THREE.Mesh(this.posterGeo, this.posterMat);
     poster.position.set(POSTER.x, POSTER.y, POSTER.gap);
     this.sail.add(poster);
@@ -292,10 +334,7 @@ export class Raft {
     const targetRoll = -Math.atan(sumHz / sumZZ);
 
     // Springs make the raft lag a little behind the water, so waves visibly hit it.
-    const step = (val, vel, target, k, c) => {
-      vel += (k * (target - val) - c * vel) * dt;
-      return [val + vel * dt, vel];
-    };
+    const step = (val, vel, target, k, c) => spring(val, vel, target, k, c, dt);
     [this.y, this.vy] = step(this.y, this.vy, avg + FLOAT_HEIGHT, 40, 7);
     [this.pitch, this.vpitch] = step(this.pitch, this.vpitch, targetPitch, 34, 6);
     [this.roll, this.vroll] = step(this.roll, this.vroll, targetRoll, 34, 6);
@@ -317,7 +356,8 @@ export class Raft {
 
     this.strikeHull(dt, samples, cy, sy);
 
-    this.updateSail(t);
+    this.catchWind(dt, env.wind);
+    this.updateSail();
 
     // Lantern
     const flicker = 0.85 + Math.sin(t * 13) * 0.06 + Math.sin(t * 7.3) * 0.05 + Math.random() * 0.04;
@@ -381,35 +421,70 @@ export class Raft {
     this.surge += (goal - this.surge) * Math.min(dt * (goal > this.surge ? 9 : 0.9), 1);
   }
 
-  updateSail(t) {
+  // Light air barely lifts the cloth, a storm holds it full and makes it flap.
+  catchWind(dt, windNow) {
+    const wind = Math.min(windNow, MAX_SAIL_WIND);
+    const sway = 1 + Math.sin(this.time * 0.4) * 0.15 + Math.sin(this.time * 1.7) * 0.06;
+    const fill = 1.15 * (1 - Math.exp(-wind)) * sway;
+    // Underdamped, so the sail snaps when a gust hits.
+    [this.sailFill, this.vsailFill] = spring(this.sailFill, this.vsailFill, fill, 60, 7, dt);
+    this.flutter.size = 0.009 + 0.01 * wind;
+    this.flutter.phase += (3.5 + 2 * wind) * dt; // summed up, so a change in wind never makes it jump
+  }
+
+  updateSail() {
     const p = this.sailGeo.attributes.position;
     const base = this.sailBase;
     for (let v = 0; v < p.count; v++) {
       const x = base[v * 3];
       const y = base[v * 3 + 1];
-      p.setXYZ(v, x, y, this.sailDepth(x, y, t));
+      p.setXYZ(v, x, y, this.sailDepth(x, y));
     }
     p.needsUpdate = true;
     this.sailGeo.computeVertexNormals();
-    this.updatePoster(t);
+    this.updatePoster();
   }
 
-  updatePoster(t) {
+  updatePoster() {
     const p = this.posterGeo.attributes.position;
     for (let v = 0; v < p.count; v++) {
-      p.setZ(v, this.sailDepth(p.getX(v) + POSTER.x, p.getY(v) + POSTER.y, t));
+      p.setZ(v, this.sailDepth(p.getX(v) + POSTER.x, p.getY(v) + POSTER.y));
     }
     p.needsUpdate = true;
     this.posterGeo.computeVertexNormals();
   }
 
-  // How far the wind pushes the sail out at a point on it.
-  sailDepth(x, y, t) {
-    const gust = 0.75 + Math.sin(t * 0.4) * 0.15 + Math.sin(t * 1.7) * 0.06;
-    const u = x / this.sailW + 0.5;
-    const w = 1 - (y / this.sailH + 0.5); // 0 at the yard, 1 at the foot
-    const belly = Math.sin(Math.PI * Math.min(Math.max(u, 0), 1)) * Math.sin(Math.PI * (0.15 + w * 0.7));
-    const ripple = Math.sin(t * 5.5 + u * 7 + w * 4) * 0.025 * w;
-    return belly * 0.28 * gust + ripple;
+  // How far the wind pushes the sail out at a point on it. The top edge is lashed to the yard
+  // and the bottom corners are tied down, so none of those move.
+  sailDepth(x, y) {
+    const down = THREE.MathUtils.clamp(0.5 - y / SAIL.h, 0, 1); // 0 at the yard, 1 at the foot
+    const across = THREE.MathUtils.clamp(x / sailHalfWidth(down), -1, 1);
+    const middle = Math.cos((Math.PI / 2) * across) * Math.sin(Math.PI * 0.85 * down);
+    const sides = 0.2 * Math.sin(Math.PI * down); // the free edges curve out a little too
+    const loose = down * (1 - (across * down) ** 4);
+    const flap = 0.7 + 0.6 * across * across; // strongest along the free edges
+    const ripple = Math.sin(this.flutter.phase + across * 3.5 + down * 4) * this.flutter.size * flap * loose;
+    return (middle + sides) * SAIL.belly * this.sailFill + ripple;
   }
+}
+
+// One step of a damped spring; returns the new value and velocity.
+function spring(value, velocity, target, stiffness, damping, dt) {
+  const v = velocity + (stiffness * (target - value) - damping * velocity) * dt;
+  return [value + v * dt, v];
+}
+
+// Thin cloth and paper glow when the sun or the lantern is behind them.
+function letLightThrough(material) {
+  const diffuse = 'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );';
+  const fromBehind = 'saturate( - dot( geometryNormal, directLight.direction ) ) * directLight.color';
+  const lights = THREE.ShaderChunk.lights_physical_pars_fragment.replace(diffuse, `${diffuse}
+	reflectedLight.directDiffuse += ${CLOTH_GLOW} * ${fromBehind} * BRDF_Lambert( material.diffuseColor );`);
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', lights);
+  };
+}
+
+function sailHalfWidth(down) {
+  return (SAIL.w / 2) * THREE.MathUtils.lerp(1, SAIL.footWidth, down);
 }
